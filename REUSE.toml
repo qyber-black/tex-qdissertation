@@ -6,3 +6,9 @@ path = "bibliography.bib"
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Frank Langbein <frank@langbein.org>"
 SPDX-License-Identifier = "LPPL-1.3c"
+
+[[annotations]]
+path = "qtex-text.tec"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Frank Langbein <frank@langbein.org>"
+SPDX-License-Identifier = "LPPL-1.3c"

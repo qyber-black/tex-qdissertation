@@ -34,9 +34,12 @@ help:
 	@echo "  make plan      Build $(PLAN).pdf only (initial plan example)."
 	@echo "  make help      Show this help."
 	@echo "  make clean    Remove build artifacts (keep PDF)."
-	@echo "  make distclean  clean + remove $(MAIN).pdf"
+	@echo "  make distclean  clean + remove $(MAIN).pdf, $(PLAN).pdf and fonts/"
 	@echo "  make hacker-font  Generate obfuscated font and permutation (default: hacker; optional SEED=n). See README for sans/serif."
 	@echo "  make wordcount  Per-file and total word count (captions shown separately)."
+	@echo "  make test        Build on three engines with a layout variant, and obfuscated, and check everything."
+	@echo "  make test-quick  The same for the templates only."
+	@echo "  make test-options make test, plus each document once per class option (pdfLaTeX)."
 	@echo "  make check    Run quality checks (REUSE lint, optional dissertation-specific)."
 	@echo ""
 	@echo "Engine: make ENGINE=lua (default) | ENGINE=pdf | ENGINE=xe"
@@ -58,7 +61,7 @@ endif
 LATEXMK = latexmk
 LATEXMK_OPTS ?= -f
 
-.PHONY: clean distclean wordcount check help hacker-font main plan
+.PHONY: test test-quick test-options clean distclean wordcount check help hacker-font main plan
 
 # ------------------------------------------------------------------------------
 # Obfuscation: generate permuted fonts + permutation table
@@ -73,10 +76,19 @@ LATEXMK_OPTS ?= -f
 # ------------------------------------------------------------------------------
 OBF_OUT_DIR := fonts
 
-SANS_SRC_REG := $(shell kpsewhich SourceSansPro-Regular.otf)
-SANS_SRC_BOLD := $(shell kpsewhich SourceSansPro-Bold.otf)
-SANS_SRC_ITALIC := $(shell kpsewhich SourceSansPro-RegularIt.otf)
-SANS_SRC_BOLDITALIC := $(shell kpsewhich SourceSansPro-BoldIt.otf)
+# Obfuscated fonts are made from the fonts the normal build uses (Source
+# Sans 3, Source Serif 4, Inconsolata zi4), then from their former names
+# (Source Sans Pro, Source Serif Pro), then from TeX Gyre.
+SANS_SRC_REG := $(shell kpsewhich SourceSans3-Regular.otf)
+SANS_SRC_BOLD := $(shell kpsewhich SourceSans3-Bold.otf)
+SANS_SRC_ITALIC := $(shell kpsewhich SourceSans3-RegularIt.otf)
+SANS_SRC_BOLDITALIC := $(shell kpsewhich SourceSans3-BoldIt.otf)
+ifeq ($(SANS_SRC_REG),)
+  SANS_SRC_REG := $(shell kpsewhich SourceSansPro-Regular.otf)
+  SANS_SRC_BOLD := $(shell kpsewhich SourceSansPro-Bold.otf)
+  SANS_SRC_ITALIC := $(shell kpsewhich SourceSansPro-RegularIt.otf)
+  SANS_SRC_BOLDITALIC := $(shell kpsewhich SourceSansPro-BoldIt.otf)
+endif
 ifeq ($(SANS_SRC_REG),)
   SANS_SRC_REG := $(shell kpsewhich texgyreheros-regular.otf)
   SANS_SRC_BOLD := $(shell kpsewhich texgyreheros-bold.otf)
@@ -84,10 +96,16 @@ ifeq ($(SANS_SRC_REG),)
   SANS_SRC_BOLDITALIC := $(shell kpsewhich texgyreheros-bolditalic.otf)
 endif
 
-SERIF_SRC_REG := $(shell kpsewhich SourceSerifPro-Regular.otf)
-SERIF_SRC_BOLD := $(shell kpsewhich SourceSerifPro-Bold.otf)
-SERIF_SRC_ITALIC := $(shell kpsewhich SourceSerifPro-RegularIt.otf)
-SERIF_SRC_BOLDITALIC := $(shell kpsewhich SourceSerifPro-BoldIt.otf)
+SERIF_SRC_REG := $(shell kpsewhich SourceSerif4-Regular.otf)
+SERIF_SRC_BOLD := $(shell kpsewhich SourceSerif4-Bold.otf)
+SERIF_SRC_ITALIC := $(shell kpsewhich SourceSerif4-RegularIt.otf)
+SERIF_SRC_BOLDITALIC := $(shell kpsewhich SourceSerif4-BoldIt.otf)
+ifeq ($(SERIF_SRC_REG),)
+  SERIF_SRC_REG := $(shell kpsewhich SourceSerifPro-Regular.otf)
+  SERIF_SRC_BOLD := $(shell kpsewhich SourceSerifPro-Bold.otf)
+  SERIF_SRC_ITALIC := $(shell kpsewhich SourceSerifPro-RegularIt.otf)
+  SERIF_SRC_BOLDITALIC := $(shell kpsewhich SourceSerifPro-BoldIt.otf)
+endif
 ifeq ($(SERIF_SRC_REG),)
   SERIF_SRC_REG := $(shell kpsewhich texgyretermes-regular.otf)
   SERIF_SRC_BOLD := $(shell kpsewhich texgyretermes-bold.otf)
@@ -95,9 +113,9 @@ ifeq ($(SERIF_SRC_REG),)
   SERIF_SRC_BOLDITALIC := $(shell kpsewhich texgyretermes-bolditalic.otf)
 endif
 
-# Prefer Inconsolata if available, else Fira Mono (both are commonly present in TeX Live)
-HACKER_SRC_REG := $(firstword $(shell kpsewhich Inconsolata-Regular.otf Inconsolata-Regular.ttf inconsolata-regular.otf inconsolata-regular.ttf FiraMono-Regular.otf FiraMono-Regular.ttf))
-HACKER_SRC_BOLD := $(firstword $(shell kpsewhich Inconsolata-Bold.otf Inconsolata-Bold.ttf inconsolata-bold.otf inconsolata-bold.ttf FiraMono-Bold.otf FiraMono-Bold.ttf))
+# Inconsolata zi4 (the font the hacker option sets), else Inconsolata, else Fira Mono
+HACKER_SRC_REG := $(firstword $(shell kpsewhich Inconsolatazi4-Regular.otf Inconsolata-Regular.otf Inconsolata-Regular.ttf inconsolata-regular.otf inconsolata-regular.ttf FiraMono-Regular.otf FiraMono-Regular.ttf))
+HACKER_SRC_BOLD := $(firstword $(shell kpsewhich Inconsolatazi4-Bold.otf Inconsolata-Bold.otf Inconsolata-Bold.ttf inconsolata-bold.otf inconsolata-bold.ttf FiraMono-Bold.otf FiraMono-Bold.ttf))
 
 define obfuscate_font
 	@if [ -n "$(1)" ]; then \
@@ -137,12 +155,25 @@ main: $(MAIN).pdf
 
 plan: $(PLAN).pdf
 
+# Build the templates with pdfLaTeX, LuaLaTeX and XeLaTeX (and a serif,
+# two-sided, justified variant) and check logs, fonts, page labels and that
+# the engines agree. test-quick skips the variant.
+test:
+	python3 scripts/test.py
+
+test-quick:
+	python3 scripts/test.py --quick
+
+# make test plus each document once per class option (pdfLaTeX).
+test-options:
+	python3 scripts/test.py --options
+
 clean:
 	$(LATEXMK) -c $(MAIN)
 	rm -f *.aux *.log *.out *.toc *.lof *.lot *.loa
 	rm -f *.bbl *.blg *.run.xml *.bcf
 	rm -f *.acn *.acr *.alg *.glg *.glo *.gls *.ist
-	rm -f *.fls *.fdb_latexmk *.synctex.gz
+	rm -f *.fls *.fdb_latexmk *.synctex.gz *.xdv
 
 distclean: clean
 	rm -f $(MAIN).pdf $(PLAN).pdf

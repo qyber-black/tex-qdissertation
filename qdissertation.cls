@@ -22,7 +22,7 @@
 % Override acronym file: \renewcommand{\qdissertationacronymfile}{yourfile.tex}.
 
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesClass{qdissertation}[2026/03/01 Qyber dissertation class]
+\ProvidesClass{qdissertation}[2026/12/11 Qyber dissertation class]
 
 \makeatletter
 
@@ -89,9 +89,10 @@
 \newif\ifqdissertation@linespread
 \qdissertation@onehalfspacingfalse
 \qdissertation@linespreadfalse
-\DeclareOption{onehalfspacing}{\qdissertation@onehalfspacingtrue}
-\DeclareOption{linespread115}{\qdissertation@linespreadtrue\def\qdissertation@linespreadval{1.15}}
-\DeclareOption{linespread12}{\qdissertation@linespreadtrue\def\qdissertation@linespreadval{1.2}}
+\DeclareOption{single}{\qdissertation@onehalfspacingfalse\qdissertation@linespreadfalse}
+\DeclareOption{onehalfspacing}{\qdissertation@onehalfspacingtrue\qdissertation@linespreadfalse}
+\DeclareOption{linespread115}{\qdissertation@onehalfspacingfalse\qdissertation@linespreadtrue\def\qdissertation@linespreadval{1.15}}
+\DeclareOption{linespread12}{\qdissertation@onehalfspacingfalse\qdissertation@linespreadtrue\def\qdissertation@linespreadval{1.2}}
 
 % Paragraph style: parskip (default) = vertical space between paragraphs; parindent = traditional first-line indent
 \newif\ifqdissertation@parindent
@@ -110,6 +111,9 @@
 \DeclareOption{italic}{\qdissertation@italictrue}
 
 \DeclareOption*{\PassOptionsToClass{\CurrentOption}{book}}
+% One-sided by default (book itself defaults to twoside); an explicit
+% twoside option still wins, as book processes it after oneside.
+\PassOptionsToClass{oneside}{book}
 
 \ProcessOptions\relax
 \LoadClass[12pt,a4paper]{book}
@@ -122,10 +126,29 @@
   \@ifundefined{qdissertation@opened@lof}{}{\immediate\closeout\tf@lof}%
   \@ifundefined{qdissertation@opened@lot}{}{\immediate\closeout\tf@lot}%
   \@ifundefined{qdissertation@opened@loa}{}{\immediate\closeout\tf@loa}%
+  % Release the streams: at \end{document} LaTeX writes list entries to any
+  % defined \tf@lof etc., and a closed one goes to the terminal and log.
+  \global\let\tf@lof\relax
+  \global\let\tf@lot\relax
+  \global\let\tf@loa\relax
   \@mainmatterfalse
   \pagenumbering{roman}%
   \setcounter{secnumdepth}{-1}%
   \setcounter{tocdepth}{0}%
+}
+% Avoid a leading empty page: the first \frontmatter (the class already
+% starts in front matter) must not \cleardoublepage, which ships any
+% material at \begin{document} (e.g. glossary writes) as a page.
+\newif\ifqdissertation@firstfrontmatter
+\qdissertation@firstfrontmattertrue
+\let\qdissertation@orig@frontmatter\frontmatter
+\renewcommand{\frontmatter}{%
+  \ifqdissertation@firstfrontmatter
+    \global\qdissertation@firstfrontmatterfalse
+    \@mainmatterfalse
+  \else
+    \qdissertation@orig@frontmatter
+  \fi
 }
 % Restore section numbering and TOC depth in main matter (no etoolbox here).
 \let\qdissertation@orig@mainmatter\mainmatter
@@ -135,35 +158,27 @@
   \addtocontents{toc}{\protect\setcounter{tocdepth}{3}}%
   \qdissertation@orig@mainmatter
 }
-% Discourage \subsection and below in front matter (warn if used).
-\let\qdissertation@orig@subsection\subsection
-\renewcommand{\subsection}{%
-  \if@mainmatter\else
-    \PackageWarning{qdissertation}{Do not use \string\subsection\space in front matter; use \string\section\space only}%
-  \fi
-  \qdissertation@orig@subsection
-}
-\let\qdissertation@orig@subsubsection\subsubsection
-\renewcommand{\subsubsection}{%
-  \if@mainmatter\else
-    \PackageWarning{qdissertation}{Do not use \string\subsubsection\space in front matter; use \string\section\space only}%
-  \fi
-  \qdissertation@orig@subsubsection
-}
 
 % ------------------------------------------------------------------------------
 % Packages (required for class behaviour and layout)
 % ------------------------------------------------------------------------------
 \RequirePackage{iftex}
 \ifPDFTeX
-  \RequirePackage[T1]{fontenc}%
+  % LY1 as well, for the one glyph T1 lacks that text uses: the ellipsis
+  % (see \textellipsis below). T1, loaded last, stays the default.
+  \RequirePackage[LY1,T1]{fontenc}%
   \RequirePackage[utf8]{inputenc}%
   \RequirePackage{lmodern}% Latin Modern as default font when using pdfTeX
 \fi
 
 \RequirePackage{fix-cm}% Allow CM to scale to arbitrary sizes if used
 
-\RequirePackage[a4paper,margin=3.0cm]{geometry}% Default margins for the class
+% A4 with 2.5cm at the sides (at 12pt about 88 characters a line in sans
+% and 83 in serif; 2cm would give 96, past comfortable reading) and 2cm at
+% top and bottom: the running head sits in the top margin and the foot is
+% empty. The head height is set with the page styles below; heightrounded
+% makes the text height a whole number of lines.
+\RequirePackage[a4paper,hmargin=2.5cm,top=2cm,bottom=2cm,headsep=24pt,heightrounded]{geometry}
 
 % ------------------------------------------------------------------------------
 % Float placement: relaxed so floats sit closer to first reference and full
@@ -173,22 +188,57 @@
 % ------------------------------------------------------------------------------
 \renewcommand{\topfraction}{0.9}        % max fraction of page for top floats (default 0.7)
 \renewcommand{\bottomfraction}{0.7}     % max fraction for bottom floats (default 0.3)
-\renewcommand{\textfraction}{0.05}      % min fraction that must be text (default 0.2)
+% At least a tenth of a page with top or bottom floats is text (LaTeX:
+% 0.2): at 0.05 the text room, about two lines, could not hold a heading
+% with the two lines kept with it, and the page overflowed.
+\renewcommand{\textfraction}{0.1}
 \renewcommand{\floatpagefraction}{0.8}  % min fraction for a float-only page (default 0.5)
+% A page of floats alone starts at the top, with the floats the usual
+% \floatsep apart, instead of LaTeX's default of centring them vertically
+% and spreading them over the page.
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{\floatsep}
+\setlength{\@fpbot}{0pt plus 1fil}
+\setlength{\@dblfptop}{0pt}
+\setlength{\@dblfpsep}{\dblfloatsep}
+\setlength{\@dblfpbot}{0pt plus 1fil}
 \setcounter{topnumber}{4}               % max floats at top of page (default 2)
 \setcounter{bottomnumber}{3}            % max floats at bottom (default 1)
 \setcounter{totalnumber}{6}             % max total floats on a text page (default 3)
+% Many floats waiting at once (a run of [p] figures, say) need more than
+% LaTeX's 100 output cycles without a page and its 52 float slots.
+\maxdeadcycles=1000
+\@ifundefined{extrafloats}{}{\extrafloats{100}}
+% One word space after a sentence, as in modern typesetting. It also makes
+% every engine break lines alike: the extra space after a full stop
+% (\fontdimen7) is 0.4pt in the Type1 Source fonts and 0.8pt in the
+% OpenType ones.
+\frenchspacing
+% Float spacing: LaTeX's at 12pt is 12pt between floats, 20pt between a
+% float and the text at the top or bottom of a page, and 14pt around an
+% in-text float. The last two are reduced; with no skip below a bottom
+% caption (see \belowcaptionskip) they still separate float and text.
+\setlength{\floatsep}{12pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{16pt plus 2pt minus 4pt}
+\setlength{\intextsep}{12pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{\floatsep}
+\setlength{\dbltextfloatsep}{\textfloatsep}
 
 \RequirePackage{graphicx}% \includegraphics for figures
+% ragged2e before amsmath: ragged2e replaces \@arrayparboxrestore and warns
+% that "Command \@arrayparboxrestore has changed" if amsmath has already
+% extended it; loaded first, amsmath extends ragged2e's version instead.
+\ifqdissertation@justify
+  % Table cells, parboxes and minipages ragged right even in justified
+  % text: their narrow measure leaves justified lines very loose.
+  \RequirePackage[raggedrightboxes]{ragged2e}% justified body; package still available for \RaggedRight locally
+\else
+  \RequirePackage[document]{ragged2e}% \RaggedRight for left-aligned (ragged-right) paragraphs
+\fi
 \RequirePackage{amsmath,amsfonts,amssymb}% Standard math
 \RequirePackage[dvipsnames,svgnames]{xcolor}% Link/cite colours (DarkBlue, DarkGreen); qdissertationlinkblue kept for compatibility
 \RequirePackage[tracking]{microtype}% Protrusion, expansion; tracking enables \textls for letterspacing (e.g. \newthought)
 \RequirePackage{setspace}% \onehalfspacing
-\ifqdissertation@justify
-  \RequirePackage{ragged2e}% justified body; package still available for \RaggedRight locally
-\else
-  \RequirePackage[document]{ragged2e}% \RaggedRight for left-aligned (ragged-right) paragraphs
-\fi
 \RequirePackage{etoolbox}% \pretocmd, \patchcmd, \ifstrempty, etc.
 \ifqdissertation@fullwidth
   \IfFileExists{changepage.sty}{%
@@ -246,14 +296,21 @@
   % Author-year style: (Author, 2000; Author & Coauthor, 2001)
   \bibpunct{(}{)}{;}{a}{,}{,}%
 \else
-  % Numeric, compressed: [1], [1,2], [1–3]
+  % Numeric, compressed: [1], [1,2], [1--3]
   \RequirePackage[numbers,sort&compress,square]{natbib}%
   \bibpunct{[}{]}{,}{n}{,}{,}%
 \fi
+% Between bibliography entries: natbib's default is the list item spacing,
+% 10pt at 12pt, close to a blank line.
+\setlength{\bibsep}{4pt plus 1pt minus 1pt}
 \RequirePackage{xurl}% Allow line breaks in URLs
 \RequirePackage{hyperref}% PDF links, bookmarks, and metadata
+% breakurl is for DVI output only: with pdfTeX writing PDF, hyperref links
+% already break across lines and breakurl only warns that it is not needed.
 \ifPDFTeX
-  \RequirePackage[hyphenbreaks]{breakurl}% Better URL breaking with pdfTeX
+  \ifnum\pdfoutput<1
+    \RequirePackage[hyphenbreaks]{breakurl}%
+  \fi
 \fi
 
 % Glossaries: if you define acronyms with \newacronym, a List of Acronyms is
@@ -268,11 +325,21 @@
 % Acronym file: loaded automatically if it exists. Override with
 % \renewcommand{\qdissertationacronymfile}{yourfile.tex} in the preamble.
 \newcommand{\qdissertationacronymfile}{acronyms.tex}
-\IfFileExists{\qdissertationacronymfile}{\input{\qdissertationacronymfile}}{}
-\ifqdissertation@hasacronyms
-  \makeglossaries
-  \AtBeginDocument{\glsaddall}% Include all defined acronyms in the list
-\fi
+% Read at the end of the preamble, so that a document can still change
+% \qdissertationacronymfile with \renewcommand after \documentclass.
+\AtEndPreamble{%
+  \IfFileExists{\qdissertationacronymfile}{\input{\qdissertationacronymfile}}{}%
+  \ifqdissertation@hasacronyms
+    \makeglossaries
+    % All acronyms go into the list. \glsaddall writes to the glossary file;
+    % at \begin{document} those writes were material on an otherwise empty
+    % page, which a page break before any text (\chapter, a title page)
+    % shipped as an empty first page. On the first page they cost nothing.
+    \IfFormatAtLeastTF{2020/10/01}%
+      {\AddToHook{shipout/firstpage}{\glsaddall}}%
+      {\AtBeginDocument{\glsaddall}}%
+  \fi
+}
 
 % Redirect bare \cite to \citep and emit a warning, so authors use \citep
 % (parenthetical) or \citet (narrative) explicitly.
@@ -281,9 +348,14 @@
   \citep
 }
 
-\RequirePackage[font=small]{caption}% Caption font at least 11pt
+% Caption labels set off from the text: "Figure 1." in bold (italic under
+% the italic option), the text in the caption font, at least 11pt.
+\RequirePackage[font=small,labelsep=period,labelfont=bf]{caption}
 \setlength{\abovecaptionskip}{6pt}%
-\setlength{\belowcaptionskip}{6pt}%
+% 6pt between a caption and its figure or table (the caption package puts
+% it on the correct side); none on the far side, where the float
+% separation already applies.
+\setlength{\belowcaptionskip}{0pt}%
 \ifqdissertation@italic
   \captionsetup{labelfont=it,textfont=it}%
 \fi
@@ -301,265 +373,466 @@
   \par
 }
 
+% Under LuaTeX and XeTeX, a fontspec family of the given font with the given
+% features, its NFSS name stored in the macro (for the tabular figures below).
+\ExplSyntaxOn
+\cs_new_protected:Npn \qdissertation@fontspecfamily #1#2#3
+  { \fontspec_set_family:Nnn #1 {#3} {#2} }
+\ExplSyntaxOff
+
+% \qdissertation@withlig\setmainfont{name}{features} runs
+% \setmainfont{name}[<TeX ligatures>,features], and
+% \qdissertation@withligfam\macro{name}{features} runs \qdissertation@fontspecfamily likewise,
+% with the features expanded first: they may hold \qdissertation@serifrenderer.
+\def\qdissertation@withlig#1#2#3{%
+  \edef\qdissertation@tmp{\noexpand#1{\unexpanded{#2}}[\qdissertation@lig,#3]}\qdissertation@tmp}
+\def\qdissertation@withligfam#1#2#3{%
+  \edef\qdissertation@tmp{\noexpand\qdissertation@fontspecfamily\noexpand#1{\unexpanded{#2}}{\qdissertation@lig,#3}}%
+  \qdissertation@tmp}
+% TeX ligatures with a straight " (see the font configuration below).
+\def\qdissertation@textligatures{%
+  \ifluatex
+    \directlua{
+      local everywhere = { ["*"] = { ["*"] = true } }
+      fonts.handlers.otf.addfeature("qtlig", {
+        { type = "substitution", features = everywhere, order = { "qtlig" },
+          prepend = true, data = { [0x0027] = 0x2019, [0x0060] = 0x2018 } },
+        { type = "ligature", features = everywhere, order = { "qtlig" },
+          prepend = true, data = {
+            [0x2013] = { 0x2D, 0x2D }, [0x2014] = { 0x2D, 0x2D, 0x2D },
+            [0x201C] = { 0x60, 0x60 }, [0x201D] = { 0x27, 0x27 },
+            [0x00A1] = { 0x21, 0x60 }, [0x00BF] = { 0x3F, 0x60 },
+            [0x201E] = { 0x2C, 0x2C }, [0x00AB] = { 0x3C, 0x3C },
+            [0x00BB] = { 0x3E, 0x3E } } },
+      })
+      local direct = node.direct
+      local is_char, setchar = direct.is_char, direct.setchar
+      local getnext, getdisc = direct.getnext, direct.getdisc
+      local disc_t = node.id("disc")
+      local trep = { [0x0027] = 0x2019, [0x0060] = 0x2018 }
+      local tlig = {
+        [0x2013] = { [0x002D] = { char = 0x2014 } },
+        [0x002D] = { [0x002D] = { char = 0x2013 } },
+        [0x0060] = { [0x0060] = { char = 0x201C } },
+        [0x0027] = { [0x0027] = { char = 0x201D } },
+        [0x0021] = { [0x0060] = { char = 0x00A1 } },
+        [0x003F] = { [0x0060] = { char = 0x00BF } },
+        [0x002C] = { [0x002C] = { char = 0x201E } },
+        [0x003C] = { [0x003C] = { char = 0x00AB } },
+        [0x003E] = { [0x003E] = { char = 0x00BB } } }
+      local function proc(head, font)
+        local n = head
+        while n do
+          local c, id = is_char(n, font)
+          local rep = c and trep[c]
+          if rep then setchar(n, rep)
+          elseif id == disc_t then
+            local pre, post, replace = getdisc(n)
+            proc(pre, font) proc(post, font) proc(replace, font)
+          end
+          n = getnext(n)
+        end
+      end
+      fonts.constructors.features.otf.register {
+        name = "qtlig", default = false,
+        description = "TeX ligatures, straight double quote",
+        manipulators = { plug = function(tfmdata)
+          local characters = tfmdata.characters
+          for codepoint, ligatures in next, tlig do
+            local char = characters[codepoint]
+            if char then char.ligatures = ligatures end
+          end
+        end },
+        processors = { position = 1, plug = proc },
+      }
+    }%
+    \def\qdissertation@lig{Ligatures=TeXOff,RawFeature=+qtlig}%
+    % HarfBuzz mode needs luaotfload with luaharfbuzz (TeX Live 2020 on).
+    \ifnum\directlua{tex.sprint(luaotfload and luaotfload.harfbuzz and 1 or 0)}=1
+      \def\qdissertation@serifrenderer{,Renderer=HarfBuzz}%
+    \else
+      \def\qdissertation@serifrenderer{}%
+      \PackageInfo{qdissertation}{luaotfload has no HarfBuzz: Source Serif in node
+        mode, without some kerning pairs after opening quotes}%
+    \fi
+  \else
+    \def\qdissertation@serifrenderer{}%
+    \def\qdissertation@lig{Ligatures=TeX}%
+    % The mapping is in use if it turns `` into one glyph.
+    \IfFontExistsTF{SourceSerif4-Regular.otf}{%
+      \font\qdissertation@maptest="[SourceSerif4-Regular.otf]:mapping=qtex-text" at 10pt
+      \font\qdissertation@maptestx="[SourceSerif4-Regular.otf]" at 10pt
+      \setbox\z@\hbox{\qdissertation@maptest ``}%
+      \setbox\tw@\hbox{\qdissertation@maptestx ``}%
+      \ifdim\wd\z@<\wd\tw@
+        \def\qdissertation@lig{Mapping=qtex-text}%
+      \else
+        \PackageInfo{qtex}{Mapping qtex-text not found, so XeTeX sets "
+          as a closing quote}%
+      \fi
+    }{}%
+  \fi
+}
+
 % ------------------------------------------------------------------------------
 % Font configuration (depends on class options: sans (default), serif, hacker)
 % ------------------------------------------------------------------------------
-\ifPDFTeX
-  \ifqdissertation@font@sans
-    \RequirePackage[default]{sourcesanspro}%
-    \RequirePackage{newtxmath}%
-    \renewcommand{\familydefault}{\sfdefault}%
-  \fi
-  \ifqdissertation@font@serif
-    \RequirePackage[default]{sourceserifpro}%
-    \RequirePackage{newtxmath}%
-  \fi
-  \ifqdissertation@font@hacker
-    \RequirePackage{inconsolata}%
-    \RequirePackage{newtxmath}%
-    \renewcommand{\familydefault}{\ttdefault}%
-  \fi
-\else
-  % XeLaTeX/LuaLaTeX: fontspec. Source Pro if available, else TeX Gyre. Obfuscation (option obfuscate) is decoupled from font choice: register once when obfuscate+LuaLaTeX, then load per-font obfuscated file (sans/serif/hacker).
+% Every engine uses the same fonts: the pdfTeX packages below choose the
+% OpenType versions through fontspec under LuaTeX and XeTeX, and newtxmath
+% or newtxsf sets the mathematics, so fontspec is loaded with no-math.
+% (fontspec used to load system fonts by name, "Source Sans Pro" and
+% "Source Serif Pro"; Adobe renamed them Source Sans 3 and Source Serif 4,
+% so the names were not found and the text fell back to TeX Gyre Heros or
+% Termes, with Latin Modern Math.) Only obfuscation, which needs its own font files and is
+% LuaLaTeX-only, still sets fonts with fontspec and unicode-math.
+\newif\ifqdissertation@obfuscating
+\qdissertation@obfuscatingfalse
+\ifluatex \ifqdissertation@noobfuscate \else \qdissertation@obfuscatingtrue \fi \fi
+\ifqdissertation@obfuscating
   \RequirePackage{fontspec}%
   \defaultfontfeatures{Ligatures=TeX}%
-  \ifluatex
-    \ifqdissertation@noobfuscate \else
-      \IfFileExists{fonts/obfuscate-perm.lua}{%
-        \directlua{%
-          local perm = dofile("fonts/obfuscate-perm.lua")
-          local PUA = 0xE000
-          luatexbase.add_to_callback("luaotfload.patch_font", function(tfmdata)
-            if not tfmdata or not tfmdata.characters then return end
-            if not tfmdata.characters[PUA] then return end
-            if tfmdata.characters[0x41] then return end
-            tfmdata.embedding = "full"
-            tfmdata.qdissertation_obfuscated = true
-            for c = 0, 255 do
-              local src = PUA + perm[c]
-              if tfmdata.characters[src] then
-                tfmdata.characters[c] = tfmdata.characters[src]
+  \IfFileExists{fonts/obfuscate-perm.lua}{%
+    \directlua{%
+      local perm = dofile("fonts/obfuscate-perm.lua")
+      local PUA = 0xE000
+      luatexbase.add_to_callback("luaotfload.patch_font", function(tfmdata)
+        if not tfmdata or not tfmdata.characters then return end
+        if not tfmdata.characters[PUA] then return end
+        if tfmdata.characters[0x41] then return end
+        tfmdata.embedding = "full"
+        tfmdata.qdissertation_obfuscated = true
+        for c, off in pairs(perm) do
+          local src = PUA + off
+          if tfmdata.characters[src] then
+            tfmdata.characters[c] = tfmdata.characters[src]
+          end
+        end
+        for c, off in pairs(perm) do
+          local slot = PUA + off
+          if tfmdata.characters[slot] then
+            tfmdata.characters[slot].unicode = slot
+            tfmdata.characters[slot].tounicode = slot
+          end
+        end
+      end, "qdissertation_obfuscate_full_embed")
+    }%
+    \AtBeginDocument{%
+      \directlua{%
+        local perm = dofile("fonts/obfuscate-perm.lua")
+        local PUA = 0xE000
+        local hlist_id = node.id("hlist")
+        local vlist_id = node.id("vlist")
+        local function obfuscate_glyphs(head)
+          for n in node.traverse(head) do
+            if n.id == node.id("glyph") then
+              local tfm = fonts.hashes.identifiers[n.font]
+              if tfm and tfm.qdissertation_obfuscated and perm[n.char] then
+                n.char = PUA + perm[n.char]
               end
+            elseif (n.id == hlist_id or n.id == vlist_id) and n.head then
+              obfuscate_glyphs(n.head)
             end
-            for c = 0, 255 do
-              local slot = PUA + perm[c]
-              if tfmdata.characters[slot] then
-                tfmdata.characters[slot].unicode = slot
-                tfmdata.characters[slot].tounicode = slot
-              end
-            end
-          end, "qdissertation_obfuscate_full_embed")
-        }%
-        \AtBeginDocument{%
-          \directlua{%
-            local perm = dofile("fonts/obfuscate-perm.lua")
-            local PUA = 0xE000
-            local hlist_id = node.id("hlist")
-            local vlist_id = node.id("vlist")
-            local function obfuscate_glyphs(head)
-              for n in node.traverse(head) do
-                if n.id == node.id("glyph") then
-                  local tfm = fonts.hashes.identifiers[n.font]
-                  if tfm and tfm.qdissertation_obfuscated and n.char >= 0 and n.char <= 255 and perm[n.char] then
-                    n.char = PUA + perm[n.char]
-                  end
-                elseif (n.id == hlist_id or n.id == vlist_id) and n.head then
-                  obfuscate_glyphs(n.head)
-                end
-              end
-              return head
-            end
-            luatexbase.add_to_callback("pre_linebreak_filter", obfuscate_glyphs, "qdissertation_obfuscate")
-            luatexbase.add_to_callback("pre_output_filter", obfuscate_glyphs, "qdissertation_obfuscate")
-          }%
-        }%
-      }{%
-        \PackageError{qdissertation}{%
-          Obfuscation requires fonts/obfuscate-perm.lua.\MessageBreak
-          Generate it with the build script (see README).%
-        }{%
-          Then re-run LaTeX.%
-        }%
+          end
+          return head
+        end
+        luatexbase.add_to_callback("pre_linebreak_filter", obfuscate_glyphs, "qdissertation_obfuscate")
+        luatexbase.add_to_callback("pre_output_filter", obfuscate_glyphs, "qdissertation_obfuscate")
       }%
-    \fi
-  \else
-    \ifqdissertation@noobfuscate \else
-      \PackageWarningNoLine{qdissertation}{Obfuscation is LuaLaTeX-only; using normal fonts}%
-    \fi
-  \fi
+    }%
+  }{%
+    \PackageError{qdissertation}{%
+      Obfuscation requires fonts/obfuscate-perm.lua.\MessageBreak
+      Generate it with the build script (see README).%
+    }{%
+      Then re-run LaTeX.%
+    }%
+  }%
   \ifqdissertation@font@sans
-    \ifluatex \ifqdissertation@noobfuscate \else
-      \IfFileExists{fonts/sans-obfuscated.otf}{%
-        \def\qdissertation@obf@opts{Path=fonts/,Extension=.otf}%
-        \IfFileExists{fonts/sans-obfuscated-Bold.otf}{\g@addto@macro\qdissertation@obf@opts{,BoldFont=sans-obfuscated-Bold}}{}%
-        \IfFileExists{fonts/sans-obfuscated-Italic.otf}{\g@addto@macro\qdissertation@obf@opts{,ItalicFont=sans-obfuscated-Italic}}{}%
-        \IfFileExists{fonts/sans-obfuscated-BoldItalic.otf}{\g@addto@macro\qdissertation@obf@opts{,BoldItalicFont=sans-obfuscated-BoldItalic}}{}%
-        \IfFileExists{fonts/sans-obfuscated-SmallCaps.otf}{\g@addto@macro\qdissertation@obf@opts{,SmallCapsFont=sans-obfuscated-SmallCaps}}{}%
-        \IfFileExists{fonts/sans-obfuscated-Slanted.otf}{\g@addto@macro\qdissertation@obf@opts{,SlantedFont=sans-obfuscated-Slanted}}{}%
-        \setmainfont{sans-obfuscated}[\qdissertation@obf@opts]%
-        \setsansfont{sans-obfuscated}[\qdissertation@obf@opts]%
-        \setmonofont{sans-obfuscated}[\qdissertation@obf@opts]%
-        \renewcommand{\labelitemi}{\normalfont\char"B7}%
-        \renewcommand{\labelitemii}{\normalfont\char"B7}%
-        \renewcommand{\labelitemiii}{\normalfont\char"B7}%
-        \renewcommand{\labelitemiv}{\normalfont\char"B7}%
+    \IfFileExists{fonts/sans-obfuscated.otf}{%
+      \def\qdissertation@obf@opts{Path=fonts/,Extension=.otf}%
+      \IfFileExists{fonts/sans-obfuscated-Bold.otf}{\g@addto@macro\qdissertation@obf@opts{,BoldFont=sans-obfuscated-Bold}}{}%
+      \IfFileExists{fonts/sans-obfuscated-Italic.otf}{\g@addto@macro\qdissertation@obf@opts{,ItalicFont=sans-obfuscated-Italic}}{}%
+      \IfFileExists{fonts/sans-obfuscated-BoldItalic.otf}{\g@addto@macro\qdissertation@obf@opts{,BoldItalicFont=sans-obfuscated-BoldItalic}}{}%
+      \IfFileExists{fonts/sans-obfuscated-SmallCaps.otf}{\g@addto@macro\qdissertation@obf@opts{,SmallCapsFont=sans-obfuscated-SmallCaps}}{}%
+      \IfFileExists{fonts/sans-obfuscated-Slanted.otf}{\g@addto@macro\qdissertation@obf@opts{,SlantedFont=sans-obfuscated-Slanted}}{}%
+      \setmainfont{sans-obfuscated}[\qdissertation@obf@opts]%
+      \setsansfont{sans-obfuscated}[\qdissertation@obf@opts]%
+      \setmonofont{sans-obfuscated}[\qdissertation@obf@opts]%
+      \renewcommand{\labelitemi}{\normalfont\char"B7}%
+      \renewcommand{\labelitemii}{\normalfont\char"B7}%
+      \renewcommand{\labelitemiii}{\normalfont\char"B7}%
+      \renewcommand{\labelitemiv}{\normalfont\char"B7}%
+    }{%
+      \PackageError{qdissertation}{%
+        Obfuscation requires fonts/sans-obfuscated.otf.\MessageBreak
+        Generate it with the build script (see README).%
       }{%
-        \PackageError{qdissertation}{%
-          Obfuscation requires fonts/sans-obfuscated.otf.\MessageBreak
-          Generate it with the build script (see README).%
-        }{%
-          Then re-run LaTeX.%
-        }%
+        Then re-run LaTeX.%
       }%
-    \fi \fi
-    \ifqdissertation@noobfuscate
-      \IfFontExistsTF{Source Sans Pro}{%
-        \setmainfont{Source Sans Pro}%
-        \setsansfont{Source Sans Pro}%
-        \IfFontExistsTF{Source Code Pro}{%
-          \setmonofont{Source Code Pro}[Scale=MatchLowercase]%
-        }{%
-          \setmonofont{TeX Gyre Cursor}[Scale=MatchLowercase]%
-        }%
-      }{%
-        \PackageWarningNoLine{qdissertation}{Source Pro not found; using TeX Gyre Heros/Cursor. Install Source Pro or use LuaLaTeX for Source Pro}%
-        \setmainfont{TeX Gyre Heros}%
-        \setsansfont{TeX Gyre Heros}%
-        \setmonofont{TeX Gyre Cursor}[Scale=MatchLowercase]%
-      }%
-    \else
-      \ifluatex \else
-        \IfFontExistsTF{Source Sans Pro}{%
-          \setmainfont{Source Sans Pro}%
-          \setsansfont{Source Sans Pro}%
-          \IfFontExistsTF{Source Code Pro}{%
-            \setmonofont{Source Code Pro}[Scale=MatchLowercase]%
-          }{%
-            \setmonofont{TeX Gyre Cursor}[Scale=MatchLowercase]%
-          }%
-        }{%
-          \PackageWarningNoLine{qdissertation}{Source Pro not found; using TeX Gyre Heros/Cursor}%
-          \setmainfont{TeX Gyre Heros}%
-          \setsansfont{TeX Gyre Heros}%
-          \setmonofont{TeX Gyre Cursor}[Scale=MatchLowercase]%
-        }%
-      \fi
-    \fi
+    }%
   \fi
   \ifqdissertation@font@serif
-    \ifluatex \ifqdissertation@noobfuscate \else
-      \IfFileExists{fonts/serif-obfuscated.otf}{%
-        \def\qdissertation@obf@opts{Path=fonts/,Extension=.otf}%
-        \IfFileExists{fonts/serif-obfuscated-Bold.otf}{\g@addto@macro\qdissertation@obf@opts{,BoldFont=serif-obfuscated-Bold}}{}%
-        \IfFileExists{fonts/serif-obfuscated-Italic.otf}{\g@addto@macro\qdissertation@obf@opts{,ItalicFont=serif-obfuscated-Italic}}{}%
-        \IfFileExists{fonts/serif-obfuscated-BoldItalic.otf}{\g@addto@macro\qdissertation@obf@opts{,BoldItalicFont=serif-obfuscated-BoldItalic}}{}%
-        \IfFileExists{fonts/serif-obfuscated-SmallCaps.otf}{\g@addto@macro\qdissertation@obf@opts{,SmallCapsFont=serif-obfuscated-SmallCaps}}{}%
-        \IfFileExists{fonts/serif-obfuscated-Slanted.otf}{\g@addto@macro\qdissertation@obf@opts{,SlantedFont=serif-obfuscated-Slanted}}{}%
-        \setmainfont{serif-obfuscated}[\qdissertation@obf@opts]%
-        \setsansfont{serif-obfuscated}[\qdissertation@obf@opts]%
-        \setmonofont{serif-obfuscated}[\qdissertation@obf@opts]%
-        \renewcommand{\labelitemi}{\normalfont\char"B7}%
-        \renewcommand{\labelitemii}{\normalfont\char"B7}%
-        \renewcommand{\labelitemiii}{\normalfont\char"B7}%
-        \renewcommand{\labelitemiv}{\normalfont\char"B7}%
+    \IfFileExists{fonts/serif-obfuscated.otf}{%
+      \def\qdissertation@obf@opts{Path=fonts/,Extension=.otf}%
+      \IfFileExists{fonts/serif-obfuscated-Bold.otf}{\g@addto@macro\qdissertation@obf@opts{,BoldFont=serif-obfuscated-Bold}}{}%
+      \IfFileExists{fonts/serif-obfuscated-Italic.otf}{\g@addto@macro\qdissertation@obf@opts{,ItalicFont=serif-obfuscated-Italic}}{}%
+      \IfFileExists{fonts/serif-obfuscated-BoldItalic.otf}{\g@addto@macro\qdissertation@obf@opts{,BoldItalicFont=serif-obfuscated-BoldItalic}}{}%
+      \IfFileExists{fonts/serif-obfuscated-SmallCaps.otf}{\g@addto@macro\qdissertation@obf@opts{,SmallCapsFont=serif-obfuscated-SmallCaps}}{}%
+      \IfFileExists{fonts/serif-obfuscated-Slanted.otf}{\g@addto@macro\qdissertation@obf@opts{,SlantedFont=serif-obfuscated-Slanted}}{}%
+      \setmainfont{serif-obfuscated}[\qdissertation@obf@opts]%
+      \setsansfont{serif-obfuscated}[\qdissertation@obf@opts]%
+      \setmonofont{serif-obfuscated}[\qdissertation@obf@opts]%
+      \renewcommand{\labelitemi}{\normalfont\char"B7}%
+      \renewcommand{\labelitemii}{\normalfont\char"B7}%
+      \renewcommand{\labelitemiii}{\normalfont\char"B7}%
+      \renewcommand{\labelitemiv}{\normalfont\char"B7}%
+    }{%
+      \PackageError{qdissertation}{%
+        Obfuscation requires fonts/serif-obfuscated.otf.\MessageBreak
+        Generate it with the build script (see README).%
       }{%
-        \PackageError{qdissertation}{%
-          Obfuscation requires fonts/serif-obfuscated.otf.\MessageBreak
-          Generate it with the build script (see README).%
-        }{%
-          Then re-run LaTeX.%
-        }%
+        Then re-run LaTeX.%
       }%
-    \fi \fi
-    \ifqdissertation@noobfuscate
-      \IfFontExistsTF{Source Serif Pro}{%
-        \setmainfont{Source Serif Pro}%
-        \setsansfont{Source Sans Pro}[Scale=MatchLowercase]%
-        \IfFontExistsTF{Source Code Pro}{%
-          \setmonofont{Source Code Pro}[Scale=MatchLowercase]%
-        }{%
-          \setmonofont{TeX Gyre Cursor}[Scale=MatchLowercase]%
-        }%
-      }{%
-        \PackageWarningNoLine{qdissertation}{Source Pro not found; using TeX Gyre Termes/Heros/Cursor}%
-        \setmainfont{TeX Gyre Termes}%
-        \setsansfont{TeX Gyre Heros}[Scale=MatchLowercase]%
-        \setmonofont{TeX Gyre Cursor}[Scale=MatchLowercase]%
-      }%
-    \else
-      \ifluatex \else
-        \IfFontExistsTF{Source Serif Pro}{%
-          \setmainfont{Source Serif Pro}%
-          \setsansfont{Source Sans Pro}[Scale=MatchLowercase]%
-          \IfFontExistsTF{Source Code Pro}{%
-            \setmonofont{Source Code Pro}[Scale=MatchLowercase]%
-          }{%
-            \setmonofont{TeX Gyre Cursor}[Scale=MatchLowercase]%
-          }%
-        }{%
-          \PackageWarningNoLine{qdissertation}{Source Pro not found; using TeX Gyre Termes/Heros/Cursor}%
-          \setmainfont{TeX Gyre Termes}%
-          \setsansfont{TeX Gyre Heros}[Scale=MatchLowercase]%
-          \setmonofont{TeX Gyre Cursor}[Scale=MatchLowercase]%
-        }%
-      \fi
-    \fi
+    }%
   \fi
   \ifqdissertation@font@hacker
-    \ifluatex \ifqdissertation@noobfuscate \else
-      \IfFileExists{fonts/hacker-obfuscated.otf}{%
-        \def\qdissertation@obf@opts{Path=fonts/,Extension=.otf}%
-        \IfFileExists{fonts/hacker-obfuscated-Bold.otf}{\g@addto@macro\qdissertation@obf@opts{,BoldFont=hacker-obfuscated-Bold}}{}%
-        \IfFileExists{fonts/hacker-obfuscated-Italic.otf}{\g@addto@macro\qdissertation@obf@opts{,ItalicFont=hacker-obfuscated-Italic}}{}%
-        \IfFileExists{fonts/hacker-obfuscated-BoldItalic.otf}{\g@addto@macro\qdissertation@obf@opts{,BoldItalicFont=hacker-obfuscated-BoldItalic}}{}%
-        \IfFileExists{fonts/hacker-obfuscated-SmallCaps.otf}{\g@addto@macro\qdissertation@obf@opts{,SmallCapsFont=hacker-obfuscated-SmallCaps}}{}%
-        \IfFileExists{fonts/hacker-obfuscated-Slanted.otf}{\g@addto@macro\qdissertation@obf@opts{,SlantedFont=hacker-obfuscated-Slanted}}{}%
-        \setmainfont{hacker-obfuscated}[\qdissertation@obf@opts]%
-        \setsansfont{hacker-obfuscated}[\qdissertation@obf@opts]%
-        \setmonofont{hacker-obfuscated}[\qdissertation@obf@opts]%
-        \renewcommand{\labelitemi}{\normalfont\char"B7}%
-        \renewcommand{\labelitemii}{\normalfont\char"B7}%
-        \renewcommand{\labelitemiii}{\normalfont\char"B7}%
-        \renewcommand{\labelitemiv}{\normalfont\char"B7}%
+    \IfFileExists{fonts/hacker-obfuscated.otf}{%
+      \def\qdissertation@obf@opts{Path=fonts/,Extension=.otf}%
+      \IfFileExists{fonts/hacker-obfuscated-Bold.otf}{\g@addto@macro\qdissertation@obf@opts{,BoldFont=hacker-obfuscated-Bold}}{}%
+      \IfFileExists{fonts/hacker-obfuscated-Italic.otf}{\g@addto@macro\qdissertation@obf@opts{,ItalicFont=hacker-obfuscated-Italic}}{}%
+      \IfFileExists{fonts/hacker-obfuscated-BoldItalic.otf}{\g@addto@macro\qdissertation@obf@opts{,BoldItalicFont=hacker-obfuscated-BoldItalic}}{}%
+      \IfFileExists{fonts/hacker-obfuscated-SmallCaps.otf}{\g@addto@macro\qdissertation@obf@opts{,SmallCapsFont=hacker-obfuscated-SmallCaps}}{}%
+      \IfFileExists{fonts/hacker-obfuscated-Slanted.otf}{\g@addto@macro\qdissertation@obf@opts{,SlantedFont=hacker-obfuscated-Slanted}}{}%
+      \setmainfont{hacker-obfuscated}[\qdissertation@obf@opts]%
+      \setsansfont{hacker-obfuscated}[\qdissertation@obf@opts]%
+      \setmonofont{hacker-obfuscated}[\qdissertation@obf@opts]%
+      \renewcommand{\labelitemi}{\normalfont\char"B7}%
+      \renewcommand{\labelitemii}{\normalfont\char"B7}%
+      \renewcommand{\labelitemiii}{\normalfont\char"B7}%
+      \renewcommand{\labelitemiv}{\normalfont\char"B7}%
+    }{%
+      \PackageError{qdissertation}{%
+        Obfuscation requires fonts/hacker-obfuscated.otf.\MessageBreak
+        Generate it with the build script (see README).%
       }{%
-        \PackageError{qdissertation}{%
-          Obfuscation requires fonts/hacker-obfuscated.otf.\MessageBreak
-          Generate it with the build script (see README).%
-        }{%
-          Then re-run LaTeX.%
-        }%
+        Then re-run LaTeX.%
       }%
-    \fi \fi
-    \ifqdissertation@noobfuscate
-      \IfFontExistsTF{Inconsolata}{%
-        \setmainfont{Inconsolata}%
-        \setsansfont{Inconsolata}%
-        \setmonofont{Inconsolata}%
-      }{%
-        \setmainfont{Fira Mono}%
-        \setsansfont{Fira Mono}%
-        \setmonofont{Fira Mono}%
-      }%
-    \else
-      \ifluatex \else
-        \PackageWarning{qdissertation}{%
-          Obfuscation is supported only with LuaLaTeX.\MessageBreak
-          Using normal hacker font (no obfuscation). Use LuaLaTeX for obfuscation.%
-        }%
-        \IfFontExistsTF{Inconsolata}{%
-          \setmainfont{Inconsolata}%
-          \setsansfont{Inconsolata}%
-          \setmonofont{Inconsolata}%
-        }{%
-          \setmainfont{Fira Mono}%
-          \setsansfont{Fira Mono}%
-          \setmonofont{Fira Mono}%
-        }%
-      \fi
-    \fi
+    }%
   \fi
-  \RequirePackage{unicode-math}%
-  \setmathfont{Latin Modern Math}[Scale=MatchLowercase]%
+  % At the end of the preamble, so that a document's own mathtools comes
+  % first, as it must. Latin Modern Math has no bold weight: the bold
+  % version (\boldmath, \boldsymbol) emboldens it.
+  \AtEndPreamble{%
+    \RequirePackage{unicode-math}%
+    \setmathfont{Latin Modern Math}[Scale=MatchLowercase]%
+    \setmathfont{Latin Modern Math}[Scale=MatchLowercase,version=bold,FakeBold=2]%
+  }%
+\else
+  \ifqdissertation@noobfuscate \else
+    \PackageWarningNoLine{qdissertation}{Obfuscation is LuaLaTeX-only; using normal fonts}%
+  \fi
+  % One set of families in every style and on every engine: Source Serif 4
+  % (\rmdefault), Source Sans 3 (\sfdefault) and Inconsolata zi4
+  % (\ttdefault); the style only chooses \familydefault. Loading all three
+  % keeps \textrm, \textsf and \texttt off Latin Modern.
+  \ifPDFTeX\else
+    \RequirePackage[no-math]{fontspec}%
+    \defaultfontfeatures{Ligatures=TeX}%
+  \fi
+  % sourcesans and sourceserif replace sourcesanspro and sourceserifpro,
+  % which now only warn and load them; older TeX trees have only the old.
+  \IfFileExists{sourceserif.sty}%
+    {\RequirePackage{sourceserif}}%
+    {\RequirePackage{sourceserifpro}}%
+  % sourceserif sets \seriesdefault to regular, a series only the Source
+  % fonts declare (as an alias of m); zi4, and the Latin Modern a beamer
+  % body still has while sourcesans loads, have only m and b.
+  \def\seriesdefault{m}\fontseries{m}%
+  \IfFileExists{sourcesans.sty}%
+    {\RequirePackage[proportional]{sourcesans}}%
+    {\RequirePackage{sourcesanspro}}%
+  % The inconsolata package is pdfTeX-only; TeX Live ships the same
+  % Inconsolata zi4 as OpenType for fontspec. fontspec gives a mono font's
+  % word space no stretch or shrink; WordSpace=1 keeps the font's own (the
+  % same as pdfTeX's zi4: 3pt and 2pt at 12pt), which justified hacker text
+  % needs and which keeps \code spacing the same on every engine.
+  %
+  % Under LuaTeX and XeTeX the three families are set here rather than by
+  % the packages, for two reasons:
+  % - TeX ligatures (-- --- `` '' and so on) as under pdfTeX, where " is
+  %   the straight quotation mark: fontspec's Ligatures=TeX also turns it
+  %   into a closing curly quote. LuaTeX uses the feature qtlig (luaotfload's
+  %   tlig without that substitution), XeTeX the mapping qtex-text (TeX
+  %   Live's tex-text without it) when it is found, Ligatures=TeX otherwise.
+  % - Under LuaTeX, HarfBuzz shapes Source Serif, as under XeTeX: luaotfload's
+  %   default node mode leaves out 59 of its kerning pairs after an opening
+  %   quote. Source Sans stays in node mode, which kerns it fully; HarfBuzz
+  %   there drops hyphenation points ("motiv-ation" for "mo-tiv-a-tion").
+  \ifPDFTeX
+    \RequirePackage{inconsolata}%
+    % Inconsolata has no italic, slanted or small-caps shape: substitute upright,
+    % without a font warning, as the fontspec setting below does under LuaTeX
+    % and XeTeX.
+    % The font definitions are read first, as shapes need a declared family.
+    \def\qdissertation@zifour#1#2{%
+      \InputIfFileExists{#2zi4.fd}{}{}%
+      \@ifundefined{#1+zi4}{}{%
+        \DeclareFontShape{#1}{zi4}{m}{it}{<->ssub*zi4/m/n}{}%
+        \DeclareFontShape{#1}{zi4}{m}{sl}{<->ssub*zi4/m/n}{}%
+        \DeclareFontShape{#1}{zi4}{b}{it}{<->ssub*zi4/b/n}{}%
+        \DeclareFontShape{#1}{zi4}{b}{sl}{<->ssub*zi4/b/n}{}%
+        \DeclareFontShape{#1}{zi4}{m}{sc}{<->ssub*zi4/m/n}{}%
+        \DeclareFontShape{#1}{zi4}{b}{sc}{<->ssub*zi4/b/n}{}}}%
+    \qdissertation@zifour{T1}{t1}\qdissertation@zifour{OT1}{ot1}\qdissertation@zifour{LY1}{ly1}%
+  \else
+    \qdissertation@textligatures
+    \defaultfontfeatures{}%
+    \IfFontExistsTF{SourceSerif4-Regular.otf}{%
+      \qdissertation@withlig\setmainfont{SourceSerif4}{Extension=.otf,
+        UprightFont=*-Regular,ItalicFont=*-RegularIt,BoldFont=*-Bold,
+        BoldItalicFont=*-BoldIt,Numbers={Proportional,Lining}\qdissertation@serifrenderer}%
+    }{}%
+    \IfFontExistsTF{SourceSans3-Regular.otf}{%
+      \qdissertation@withlig\setsansfont{SourceSans3}{Extension=.otf,
+        UprightFont=*-Regular,ItalicFont=*-RegularIt,BoldFont=*-Bold,
+        BoldItalicFont=*-BoldIt,Numbers={Proportional,Lining}}%
+    }{}%
+    \qdissertation@withlig\setmonofont{Inconsolatazi4}{Extension=.otf,
+      UprightFont=*-Regular,BoldFont=*-Bold,ItalicFont=*-Regular,
+      BoldItalicFont=*-Bold,SlantedFont=*-Regular,BoldSlantedFont=*-Bold,
+      SmallCapsFont=*-Regular,WordSpace=1}%
+    % A document's own fontspec families keep fontspec's usual default.
+    \defaultfontfeatures{Ligatures=TeX}%
+  \fi
+  \ifqdissertation@font@sans \renewcommand{\familydefault}{\sfdefault}\fi
+  \ifqdissertation@font@serif \renewcommand{\familydefault}{\rmdefault}\fi
+  \ifqdissertation@font@hacker \renewcommand{\familydefault}{\ttdefault}\fi
+  % Figures: proportional in running text, tabular (every digit one width)
+  % where digits must align: tables, lists of contents and formulas. The
+  % tabular families are the Type1 TLF versions under pdfTeX and fontspec
+  % families of the same files with Numbers=Tabular otherwise.
+  \edef\qdissertation@prop@rm{\rmdefault}%
+  \edef\qdissertation@prop@sf{\sfdefault}%
+  \let\qdissertation@tab@rm\qdissertation@prop@rm
+  \let\qdissertation@tab@sf\qdissertation@prop@sf
+  \ifPDFTeX
+    \IfFileExists{T1SourceSerifFour-TLF.fd}{\def\qdissertation@tab@rm{SourceSerifFour-TLF}}{}%
+    \IfFileExists{T1SourceSansThree-TLF.fd}{\def\qdissertation@tab@sf{SourceSansThree-TLF}}{}%
+  \else
+    \qdissertation@withligfam\qdissertation@tab@rm{SourceSerif4}{Extension=.otf,
+      UprightFont=*-Regular,ItalicFont=*-RegularIt,BoldFont=*-Bold,
+      BoldItalicFont=*-BoldIt,Numbers={Lining,Tabular}\qdissertation@serifrenderer}%
+    \qdissertation@withligfam\qdissertation@tab@sf{SourceSans3}{Extension=.otf,
+      UprightFont=*-Regular,ItalicFont=*-RegularIt,BoldFont=*-Bold,
+      BoldItalicFont=*-BoldIt,Numbers={Lining,Tabular}}%
+  \fi
+  % Mathematics: newtxmath with its serif italic letters under serif, and
+  % newtxsf with sans italic letters and Greek under sans and hacker.
+  \ifqdissertation@font@serif
+    \RequirePackage{newtxmath}%
+  \else
+    \IfFileExists{newtxsf.sty}%
+      {\RequirePackage{newtxsf}}%
+      {\RequirePackage{newtxmath}}%
+  \fi
+  % Digits, operator names (\sin, \log) and the alphabets \mathrm,
+  % \mathbf, \mathit, \mathsf and \mathtt come from the text families,
+  % so that a digit in a formula is the digit of the surrounding text.
+  % They use the Type1 OT1 versions of the same fonts on every engine:
+  % OT1 is the encoding newtxmath's accents and upright Greek expect, and
+  % the fontspec families under LuaTeX and XeTeX exist in TU only.
+  \IfFileExists{OT1SourceSansThree-TLF.fd}%
+    {\def\qdissertation@math@sf{SourceSansThree-TLF}}%
+    {\def\qdissertation@math@sf{SourceSansPro-TLF}}%
+  \IfFileExists{OT1SourceSerifFour-TLF.fd}%
+    {\def\qdissertation@math@rm{SourceSerifFour-TLF}}%
+    {\def\qdissertation@math@rm{SourceSerifPro-LF}}%
+  \def\qdissertation@math@tt{zi4}%
+  \ifqdissertation@font@sans \let\qdissertation@math@body\qdissertation@math@sf \let\qdissertation@math@it\qdissertation@math@sf \fi
+  \ifqdissertation@font@serif \let\qdissertation@math@body\qdissertation@math@rm \let\qdissertation@math@it\qdissertation@math@rm \fi
+  % Inconsolata has no italic: \mathit under hacker is Source Sans italic.
+  \ifqdissertation@font@hacker \let\qdissertation@math@body\qdissertation@math@tt \let\qdissertation@math@it\qdissertation@math@sf \fi
+  \DeclareSymbolFont{operators}{OT1}{\qdissertation@math@body}{m}{n}%
+  \SetSymbolFont{operators}{bold}{OT1}{\qdissertation@math@body}{b}{n}%
+  \DeclareSymbolFontAlphabet{\mathrm}{operators}%
+  \DeclareMathAlphabet{\mathbf}{OT1}{\qdissertation@math@body}{b}{n}%
+  \DeclareMathAlphabet{\mathit}{OT1}{\qdissertation@math@it}{m}{it}%
+  \SetMathAlphabet{\mathit}{bold}{OT1}{\qdissertation@math@it}{b}{it}%
+  \DeclareMathAlphabet{\mathsf}{OT1}{\qdissertation@math@sf}{m}{n}%
+  \SetMathAlphabet{\mathsf}{bold}{OT1}{\qdissertation@math@sf}{b}{n}%
+  \DeclareMathAlphabet{\mathtt}{OT1}{\qdissertation@math@tt}{m}{n}%
+  \SetMathAlphabet{\mathtt}{bold}{OT1}{\qdissertation@math@tt}{b}{n}%
+  % newtxmath defines \openbox (its end-of-proof square); amsthm defines the
+  % same name with \newcommand and stops with "Command \openbox already
+  % defined" in any document that loads it. Release the name for amsthm.
+  \@ifundefined{openbox}{}{\let\openbox\relax}%
+\fi
+
+% Tabular figures: the roman and sans families become their tabular
+% versions, and the current font follows if it is one of them (typewriter
+% is tabular already). Local to the group it is used in.
+\@ifundefined{qdissertation@tab@sf}{\let\qdissertation@tabularfigures\relax}{%
+  \def\qdissertation@tabularfigures{%
+    \let\rmdefault\qdissertation@tab@rm
+    \let\sfdefault\qdissertation@tab@sf
+    \edef\qdissertation@curfam{\f@family}%
+    \ifx\qdissertation@curfam\qdissertation@prop@rm \fontfamily{\qdissertation@tab@rm}\selectfont\fi
+    \ifx\qdissertation@curfam\qdissertation@prop@sf \fontfamily{\qdissertation@tab@sf}\selectfont\fi
+  }%
+}
+\AtBeginEnvironment{tabular}{\qdissertation@tabularfigures}
+\AtBeginEnvironment{tabular*}{\qdissertation@tabularfigures}
+\AtBeginEnvironment{tabularx}{\qdissertation@tabularfigures}
+\AtBeginEnvironment{longtable}{\qdissertation@tabularfigures}
+\AtBeginEnvironment{tblr}{\qdissertation@tabularfigures}
+\AtBeginEnvironment{longtblr}{\qdissertation@tabularfigures}
+\AtBeginEnvironment{talltblr}{\qdissertation@tabularfigures}
+% (After \makeatletter: parskip later patches \@starttoc at "\begingroup \makeatletter".)
+\patchcmd{\@starttoc}{\makeatletter}{\makeatletter\qdissertation@tabularfigures}{}{}
+
+% Small caps and emphasis under the hacker option: Inconsolata (zi4) has no
+% small caps and no italic or slanted shape, so \scshape and \itshape fall
+% back to upright with a font warning, and \emph is invisible. The class's
+% own small caps use \qdissertation@scshape, which is upright under hacker; emphasis
+% is bold there.
+\ifqdissertation@font@hacker
+  \let\qdissertation@scshape\upshape
+  \IfFormatAtLeastTF{2020/10/01}{\DeclareEmphSequence{\bfseries}}{}%
+\else
+  \let\qdissertation@scshape\scshape
+\fi
+
+% Typewriter hyphenation. The typewriter fonts are declared with \hyphenchar
+% -1, so a long \texttt word cannot break and runs into the margin. The
+% selectfont hook enables hyphenation for whichever typewriter font is
+% selected, at any size (kernel 2021-06 or later). Not under the hacker
+% option, whose body font is typewriter.
+\ifqdissertation@font@hacker\else
+  \def\qdissertation@tthyphen{%
+    \edef\qdissertation@curfamily{\f@family}%
+    \edef\qdissertation@ttfamily{\ttdefault}%
+    \ifx\qdissertation@curfamily\qdissertation@ttfamily
+      \hyphenchar\font=\defaulthyphenchar
+    \fi
+  }
+  \IfFormatAtLeastTF{2021/06/01}{\AddToHook{selectfont}{\qdissertation@tthyphen}}{}%
+\fi
+
+% Under the hacker option the body font is typewriter, and with \hyphenchar
+% -1 a line cannot break even at an explicit hyphen: a compound such as
+% Attribution-NonCommercial-ShareAlike ran into the margin. The hyphen
+% character is set for the typewriter fonts as above, so explicit hyphens
+% break, and \hyphenpenalty 10000 still keeps words from being hyphenated.
+\ifqdissertation@font@hacker
+  \def\qdissertation@tthyphen{%
+    \edef\qdissertation@curfamily{\f@family}%
+    \edef\qdissertation@ttfamily{\ttdefault}%
+    \ifx\qdissertation@curfamily\qdissertation@ttfamily
+      \hyphenchar\font=\defaulthyphenchar
+    \fi
+  }
+  \IfFormatAtLeastTF{2021/06/01}{\AddToHook{selectfont}{\qdissertation@tthyphen}}{}%
+  \hyphenpenalty=10000
 \fi
 
 % ------------------------------------------------------------------------------
@@ -574,8 +847,31 @@
     \singlespacing
   \fi
 \fi
+% ragged2e set its stretch (2em) when it loaded, in the font current then:
+% Latin Modern, whose em at 12pt is 11.75pt as Type1 and 12pt as OpenType.
+% Set in the body font, every engine gets the same.
+\begingroup
+  \normalfont
+  \global\CenteringLeftskip\z@\@plus2em
+  \global\RaggedLeftLeftskip\z@\@plus2em
+  \global\CenteringRightskip\z@\@plus2em
+  \global\RaggedRightRightskip\z@\@plus2em
+\endgroup
 \ifqdissertation@justify\else \RaggedRight\fi
+% Emergency stretch, the extra stretch of TeX's last pass, is 3em. In
+% ragged-right text a larger value (20em was tried) makes very short lines
+% almost free, so TeX ended lines early before long identifiers rather than
+% break them where \code allows; 3em breaks them and still lets a line end
+% before an unbreakable \verb.
 \emergencystretch=3em
+% Tolerance 1000 rather than 200: a line may end well short (ragged right)
+% or be loosely spaced (justified) where the alternative is a line running
+% into the margin, as before a long formula or identifier; such lines stay
+% expensive, so ordinary paragraphs break as before.
+\tolerance=1000
+% Pages end where their text ends; two-sided documents would otherwise
+% stretch the space on every page to the same height (\flushbottom).
+\raggedbottom
 
 % Tight list style: smaller margins and label separation
 \setlength{\leftmargini}{1pc}
@@ -617,9 +913,27 @@
 \ifqdissertation@parindent
   \setlength{\parindent}{1em}%
   \setlength{\parskip}{0pt}%
-  \setlength{\RaggedRightParindent}{1em}% keep first-line indent when using \RaggedRight (ragged2e)
+  % Not through \RaggedRightParindent: ragged2e applies \RaggedRight in every
+  % parbox, minipage and float, so every caption line would be indented and
+  % overrun. Set the body indent after ragged2e's \begin{document} hook,
+  % which sets \parindent to \RaggedRightParindent (0).
+  \AtBeginDocument{\setlength{\parindent}{1em}}%
 \else
   \RequirePackage{parskip}%
+  % parskip puts a full paragraph gap (\parsep = \parskip) between list
+  % items. Items are \itemsep + \parsep apart, so a negative \itemsep of
+  % half the gap sets items a quarter line apart while paragraphs within an
+  % item keep the full gap.
+  \def\@listI{\leftmargin\leftmargini
+    \topsep\z@ \parsep\parskip \itemsep-.5\parskip}%
+  \let\@listi\@listI
+  \@listi
+  \def\@listii{\leftmargin\leftmarginii
+    \labelwidth\leftmarginii\advance\labelwidth-\labelsep
+    \topsep\z@ \parsep\parskip \itemsep-.5\parskip}%
+  \def\@listiii{\leftmargin\leftmarginiii
+    \labelwidth\leftmarginiii\advance\labelwidth-\labelsep
+    \topsep\z@ \parsep\parskip \itemsep-.5\parskip}%
 \fi
 
 % ------------------------------------------------------------------------------
@@ -627,7 +941,7 @@
 % fullwidthfigure/fullwidthtable floats (extend into margin via adjustwidth).
 % ------------------------------------------------------------------------------
 \newlength{\qdissertation@fullwidth@overhang}
-\setlength{\qdissertation@fullwidth@overhang}{2cm}
+\setlength{\qdissertation@fullwidth@overhang}{2cm}% 5mm from the paper edge
 \ifqdissertation@fullwidth
   \newenvironment{fullwidth}{%
     \begin{adjustwidth}{-\qdissertation@fullwidth@overhang}{-\qdissertation@fullwidth@overhang}%
@@ -651,10 +965,26 @@
     \end{table}%
   }
 \else
+  % Without the option -- or when changepage is unavailable, which disables
+  % it above -- these must still exist, or a document that uses them stops
+  % with "Environment fullwidthfigure undefined" rather than simply losing
+  % the overhang. Degrade to ordinary floats.
   \newenvironment{fullwidth}{%
     \begingroup
   }{%
     \endgroup
+  }
+  \newenvironment{fullwidthfigure}[1][htbp]{%
+    \begin{figure}[#1]%
+    \centering
+  }{%
+    \end{figure}%
+  }
+  \newenvironment{fullwidthtable}[1][htbp]{%
+    \begin{table}[#1]%
+    \centering
+  }{%
+    \end{table}%
   }
 \fi
 
@@ -663,11 +993,24 @@
 % ------------------------------------------------------------------------------
 \newskip\qdissertation@newthoughtskip
 \setlength{\qdissertation@newthoughtskip}{1.0\baselineskip plus 0.5ex minus 0.2ex}
+% The letterspaced phrase of \newthought sits in a box whose width is the
+% same on every engine: its unspaced width plus 0.05em between characters.
+% microtype letterspaces differently under pdfTeX, LuaTeX and XeTeX (up to
+% 0.6pt a word), which changed how the rest of the paragraph broke.
+\ExplSyntaxOn
+\cs_new_protected:Npn \qdissertation@lsbox #1
+  {
+    \hbox_set:Nn \l_tmpa_box { \qdissertation@scshape #1 }
+    \dim_set:Nn \l_tmpa_dim
+      { \box_wd:N \l_tmpa_box + 0.05em * ( \str_count:n {#1} - 1 ) }
+    \makebox [ \l_tmpa_dim ] [ l ] { \textls[50]{ \qdissertation@scshape #1 } }
+  }
+\ExplSyntaxOff
 \@ifundefined{textls}{%
 \PackageWarning{qdissertation}{textls (microtype) not available; small caps without letterspacing}%
 \newcommand{\newthought}[1]{\par\vspace{\qdissertation@newthoughtskip}\noindent\textsc{#1}}%
 }{%
-\newcommand{\newthought}[1]{\par\vspace{\qdissertation@newthoughtskip}\noindent\textls[50]{\scshape #1}}%
+\newcommand{\newthought}[1]{\par\vspace{\qdissertation@newthoughtskip}\noindent\qdissertation@lsbox{#1}}%
 }%
 
 % ------------------------------------------------------------------------------
@@ -675,37 +1018,72 @@
 % ------------------------------------------------------------------------------
 \RequirePackage{titlesec}%
 \ifqdissertation@italic
-  \titleformat{\section}[hang]{\normalfont\Large\itshape}{\thesection}{1em}{}%
-  \titleformat{\subsection}[hang]{\normalfont\large\itshape}{\thesubsection}{1em}{}%
+  \titleformat{\section}[hang]{\normalfont\Large\itshape\raggedright}{\thesection}{1em}{}%
+  \titleformat{\subsection}[hang]{\normalfont\large\itshape\raggedright}{\thesubsection}{1em}{}%
 \else
-  \titleformat{\section}[hang]{\normalfont\Large\bfseries}{\thesection}{1em}{}%
-  \titleformat{\subsection}[hang]{\normalfont\large\bfseries}{\thesubsection}{1em}{}%
+  \titleformat{\section}[hang]{\normalfont\Large\bfseries\raggedright}{\thesection}{1em}{}%
+  \titleformat{\subsection}[hang]{\normalfont\large\bfseries\raggedright}{\thesubsection}{1em}{}%
 \fi
 \titlespacing*{\section}{0pt}{3.5ex plus 1ex minus .2ex}{2.3ex plus .2ex}%
 \titlespacing*{\subsection}{0pt}{3.25ex plus 1ex minus .2ex}{1.5ex plus .2ex}%
-\setlength{\abovedisplayskip}{6pt plus 2pt minus 4pt}%
-\setlength{\belowdisplayskip}{6pt plus 2pt minus 4pt}%
+% Front matter wrappers, defined after titlesec: titlesec warns "Non standard
+% sectioning command" for commands redefined before it is loaded.
+% A front-matter \section is unnumbered (secnumdepth -1) and so sets no
+% anchor of its own; \phantomsection gives its bookmark one, instead of
+% hyperref warning that it shares its chapter's anchor.
+\let\qdissertation@orig@section\section
+\renewcommand{\section}{%
+  \if@mainmatter\else\phantomsection\fi
+  \qdissertation@orig@section
+}
+% Discourage \subsection and below in front matter (warn if used).
+\let\qdissertation@orig@subsection\subsection
+\renewcommand{\subsection}{%
+  \if@mainmatter\else\ifqdissertation@inappendix\else
+    \PackageWarning{qdissertation}{Do not use \string\subsection\space in front matter; use \string\section\space only}%
+  \fi\fi
+  \qdissertation@orig@subsection
+}
+\let\qdissertation@orig@subsubsection\subsubsection
+\renewcommand{\subsubsection}{%
+  \if@mainmatter\else\ifqdissertation@inappendix\else
+    \PackageWarning{qdissertation}{Do not use \string\subsubsection\space in front matter; use \string\section\space only}%
+  \fi\fi
+  \qdissertation@orig@subsubsection
+}
+% Compact display spacing. \normalsize resets the display skips, and it runs
+% at \begin{document} and after every size change, so they are added to its
+% internal definition (\normalsize<space>, the robust command's body).
+\expandafter\g@addto@macro\csname normalsize\space\endcsname{%
+  \abovedisplayskip 6\p@ \@plus2\p@ \@minus4\p@
+  \belowdisplayskip 6\p@ \@plus2\p@ \@minus4\p@
+}%
+\normalsize
 
-% First paragraph after section/chapter: no indent when parindent option is set
-\ifqdissertation@parindent
-  \let\qdissertation@orig@afterheading\@afterheading
-  \renewcommand{\@afterheading}{%
-    \qdissertation@orig@afterheading
-    \noindent
-  }
-\fi
+% With parindent, LaTeX already leaves the first paragraph after a heading
+% unindented. (A patch adding \noindent to \@afterheading started an empty
+% paragraph after every heading: extra space before a following heading or
+% list, and a lost \nobreak.)
 
 % Footnote rule: thin rule and spacing above footnotes
+% Its height must net to zero (as LaTeX's does): the output routine does not
+% budget for it, and extra height made pages with footnotes overfull.
 \renewcommand{\footnoterule}{%
-  \vspace*{4pt}%
+  \kern-3\p@
   \hrule width 0.4\columnwidth height 0.4pt
-  \vspace{4pt}%
+  \kern 2.6\p@
 }
 
 % At document start: ensure footnotes/captions stay at least 11pt (\small);
 % if \license was set, load qdissertation-licenses.tex for full license text in the
 % License chapter (optional; copy from package into your project).
 \AtBeginDocument{%
+  % \small, used for footnotes, captions and the bibliography, is 10.95pt at
+  % 12pt: under the 11 point (11bp, 11.04pt) a word processor means, which
+  % thesis rules such as Cardiff's set as the minimum. Make it 11bp.
+  \def\qdissertation@smallsize{11.04}%
+  \expandafter\patchcmd\csname small\space\endcsname{\@xipt}{\qdissertation@smallsize}{}%
+    {\ClassWarningNoLine{qdissertation}{Could not set \string\small\space to 11bp}}%
   \renewcommand{\footnotesize}{\small}%
   \ifqdissertation@license
     \InputIfFileExists{qdissertation-licenses.tex}{}{}%
@@ -713,7 +1091,36 @@
 }
 
 \microtypesetup{final,protrusion=true,nopatch=footnote}%
-\ifXeTeX\else \microtypesetup{expansion=true}\fi% Expansion only with pdfTeX
+% No automatic letterspacing of small caps: microtype letterspaces
+% differently under each engine, which changed line breaks. \textls (the
+% running heads, \newthought) still letterspaces.
+\microtypesetup{tracking=false}%
+% The ellipsis glyph under pdfTeX too (from the LY1 font of the same
+% family), rather than three spaced full stops: the same width as under
+% LuaTeX and XeTeX, which take it from the OpenType font.
+\ifPDFTeX
+  \DeclareTextCommand{\textellipsis}{T1}{{\fontencoding{LY1}\selectfont\char133}}
+\fi
+% Font expansion only serves justification. In ragged-right text it leaves
+% lines a fraction of a point over the measure (overfull \hbox, 0.1-0.3pt,
+% in most paragraphs), so it is enabled for justified text only.
+%
+% ragged2e fixes the interword space (\spaceskip) and gives the right margin
+% 2em of stretch, so an "underfull" ragged line is only a shorter line, with
+% no stretched spaces. Its badness reaches 10000 only for a line about 9em
+% short, a quarter of the measure; \hbadness 9999 reports just those, and
+% boxes with no stretch at all, rather than every line that ends early
+% before a long word.
+% The obfuscated fonts hold permuted glyphs and no accented letters:
+% protrusion, set per character, would move the wrong shapes and warns for
+% every accented letter in microtype's lists.
+\ifqdissertation@obfuscating \microtypesetup{protrusion=false}\fi
+\ifqdissertation@justify
+  \ifXeTeX\else \microtypesetup{expansion=true}\fi
+\else
+  \microtypesetup{expansion=false}%
+  \hbadness=9999
+\fi
 
 \hypersetup{
   unicode=true,
@@ -721,17 +1128,13 @@
   colorlinks=true,
   linkcolor=DarkBlue,
   citecolor=DarkGreen,
-  urlcolor=DarkGreen,
+  urlcolor=DarkBlue,
   filecolor=DarkBlue,
   menucolor=DarkBlue
 }
-% Override \href and \UrlFont: internal/cross-ref links in DarkBlue, URLs in DarkGreen (no box)
-\let\qdissertation@orig@href\href
-\renewcommand{\href}[2]{%
-  \qdissertation@orig@href{#1}{%
-    {\color{DarkBlue}#2}%
-  }%
-}
+% \href text in DarkBlue (urlcolor); \url text in DarkGreen through \UrlFont.
+% \href is not redefined: a redefinition reads the URL as an ordinary
+% argument, and # or % in it then fails.
 
 \def\UrlFont{\ttfamily\color{DarkGreen}}%
 
@@ -747,9 +1150,9 @@
 \setlength{\qdissertation@headruleheight}{0.4pt}
 \setlength{\qdissertation@headruleheight@thick}{3.2pt}
 
-% Increase headheight for the chapter bar; reduce top margin so layout stays correct
-\setlength{\headheight}{32pt}
-\addtolength{\topmargin}{-16pt}
+% The head height (it holds the chapter bar) through geometry, so that the
+% text block keeps its margins.
+\geometry{headheight=32pt}
 
 % No header/footer or rules (e.g. title page, abstract)
 \fancypagestyle{empty}{%
@@ -759,14 +1162,14 @@
 }
 
 % Running heads: mark (left) in small caps; page number (right). Twoside: mark inner, page outer.
-% Plain: thin rule only (used on all non–chapter-start pages).
+% Plain: thin rule only (used on all non--chapter-start pages).
 \fancypagestyle{plain}{%
   \fancyhf{}%
   \ifqdissertation@twoside
     \fancyhead[LE,RO]{\thepage}%
-    \fancyhead[LO,RE]{\textls[50]{\scshape\leftmark}}%
+    \fancyhead[LO,RE]{\textls[50]{\qdissertation@scshape\leftmark}}%
   \else
-    \fancyhead[L]{\textls[50]{\scshape\leftmark}}%
+    \fancyhead[L]{\textls[50]{\qdissertation@scshape\leftmark}}%
     \fancyhead[R]{\thepage}%
   \fi
   \renewcommand{\headrulewidth}{\qdissertation@headruleheight}%
@@ -774,25 +1177,23 @@
 
 % Chapter start pages that use plain header (front matter, starred chapters, non-appendix back matter):
 % same header as plain but thick rule on right, no label text.
+% Chapter opening pages carry only the page number above the rule: the
+% chapter title is on the page. The bar (and the chapter label) hang below
+% the rule in a box of no height, so the page number stands exactly where
+% the running head stands on every other page.
 \fancypagestyle{plainchapter}{%
   \fancyhf{}%
   \ifqdissertation@twoside
     \fancyhead[LE,RO]{\thepage}%
-    \fancyhead[LO,RE]{\textls[50]{\scshape\leftmark}}%
   \else
-    \fancyhead[L]{\textls[50]{\scshape\leftmark}}%
     \fancyhead[R]{\thepage}%
   \fi
   \renewcommand{\headrule}{%
-    \begingroup
-      \normalfont
-      \setlength{\dimen0}{3em}%
-      \vskip2pt
-      \hrule\@height\qdissertation@headruleheight\@width\headwidth
-      \vskip-\qdissertation@headruleheight
-      \hbox to\headwidth{\hfill\vrule\@height\qdissertation@headruleheight@thick\@width\dimen0}%
-      \vskip-0.3\baselineskip
-    \endgroup
+    \hrule\@height\qdissertation@headruleheight\@width\headwidth
+    \vskip-\qdissertation@headruleheight
+    \vbox to\z@{%
+      \hbox to\headwidth{\hfill\vrule\@height\qdissertation@headruleheight@thick\@width3em}%
+      \vss}%
   }%
   \renewcommand{\headrulewidth}{0pt}%
 }
@@ -803,25 +1204,30 @@
   \fancyhf{}%
   \ifqdissertation@twoside
     \fancyhead[LE,RO]{\thepage}%
-    \fancyhead[LO,RE]{\textls[50]{\scshape\leftmark}}%
   \else
-    \fancyhead[L]{\textls[50]{\scshape\leftmark}}%
     \fancyhead[R]{\thepage}%
   \fi
   \renewcommand{\headrule}{%
-    \begingroup
+    \hrule\@height\qdissertation@headruleheight\@width\headwidth
+    \vskip-\qdissertation@headruleheight
+    \vbox to\z@{%
       \normalfont
-      \setlength{\dimen0}{0pt}%
-      \settowidth{\dimen0}{\Large\textls[50]{\scshape\ifqdissertation@italic\itshape\else\bfseries\fi\ \MakeUppercase{\@chapapp}~\qdissertation@chapterlabel}}%
-      \vskip2pt
-      \hrule\@height\qdissertation@headruleheight\@width\headwidth
-      \vskip-\qdissertation@headruleheight
-      \hbox to\headwidth{\hfill\vrule\@height\qdissertation@headruleheight@thick\@width\dimen0}%
-      \hbox to\headwidth{\hfill\Large\textls[50]{\scshape\ifqdissertation@italic\itshape\else\bfseries\fi \MakeUppercase{\@chapapp}~\qdissertation@chapterlabel}}%
-      \vskip-0.3\baselineskip
-    \endgroup
+      \setbox\z@\hbox{\Large\textls[50]{\qdissertation@scshape\ifqdissertation@italic\else\bfseries\fi\ \MakeUppercase{\@chapapp}~\qdissertation@chapterlabel}}%
+      \hbox to\headwidth{\hfill\vrule\@height\qdissertation@headruleheight@thick\@width\wd\z@}%
+      \hbox to\headwidth{\hfill\Large\textls[50]{\qdissertation@scshape\ifqdissertation@italic\else\bfseries\fi \MakeUppercase{\@chapapp}~\qdissertation@chapterlabel}}%
+      \vss}%
   }%
   \renewcommand{\headrulewidth}{0pt}%
+}
+
+% A page left blank so that a chapter starts on a right-hand page carries no
+% running head or page number.
+\renewcommand{\cleardoublepage}{%
+  \clearpage
+  \if@twoside\ifodd\c@page\else
+    \hbox{}\thispagestyle{empty}\newpage
+    \if@twocolumn\hbox{}\newpage\fi
+  \fi\fi
 }
 
 \pagestyle{plain}
@@ -829,27 +1235,27 @@
 % ------------------------------------------------------------------------------
 % Chapter and appendix headings
 % ------------------------------------------------------------------------------
-% Main matter: "1. Title", "2. Title". Appendix: "A. Title", "B. Title".
+% Main matter: "1 Title", "2 Title". Appendix: "A Title", "B Title".
 % Front matter chapters (unnumbered) get no number. \qdissertation@chapterlabel is
 % what appears in the header (number or appendix letter).
 \def\@makechapterhead#1{%
-  \vspace*{2\baselineskip}%
-  {\noindent\Huge\ifqdissertation@italic\itshape\else\bfseries\fi
+  \vspace*{\baselineskip}%
+  {\noindent\Huge\raggedright\ifqdissertation@italic\itshape\else\bfseries\fi
     \if@mainmatter
-      \thechapter.\ %
+      \thechapter\quad
     \else
       \ifqdissertation@inappendix
-        \qdissertation@chapterletter.\ %
+        \qdissertation@chapterletter\quad
       \fi
     \fi
     #1\par}%
-  \vspace{1.5\baselineskip}%
+  \vspace{\baselineskip}%
   \ifqdissertation@parindent \everypar{\noindent \everypar{}}\fi
 }
 \def\@makeschapterhead#1{%
-  \vspace*{2\baselineskip}%
-  {\noindent\Huge\ifqdissertation@italic\itshape\else\bfseries\fi #1\par}%
-  \vspace{1.5\baselineskip}%
+  \vspace*{\baselineskip}%
+  {\noindent\Huge\raggedright\ifqdissertation@italic\itshape\else\bfseries\fi #1\par}%
+  \vspace{\baselineskip}%
   \ifqdissertation@parindent \everypar{\noindent \everypar{}}\fi
 }
 
@@ -871,6 +1277,9 @@
   \setcounter{section}{0}%
   \gdef\@chapapp{\appendixname}%
   \gdef\thechapter{\@Alph\c@chapter}%
+  % Distinct link targets: otherwise appendix A reuses chapter.1, section.1.1
+  % and so on, and links to the appendix land in chapter 1.
+  \gdef\theHchapter{appendix.\@Alph\c@chapter}%
   \gdef\thesection{\thechapter.\@arabic\c@section}%
   \gdef\thesubsection{\thesection.\@arabic\c@subsection}%
   \gdef\thesubsubsection{\thesubsection.\@arabic\c@subsubsection}%
@@ -910,13 +1319,18 @@
 % Starred chapters (Lists, Dedication, Acknowledgements, Bibliography, License, etc.): set mark and use plainchapter style.
 % Patch at begin document so we run after packages that may redefine \@schapter.
 % Prepend thispagestyle so TOC/LOF/LOT/glossary (all use \chapter*) get plainchapter; append mark and pagestyle.
+% (\apptocmd cannot append code that uses the argument #1; it failed
+% silently, so the running head kept the previous chapter.) Hook code is
+% stored as given, so the parameter is a single #.
 \AtBeginDocument{%
-  \pretocmd{\@schapter}{\thispagestyle{plainchapter}}{}{}%
-  \apptocmd{\@schapter}{%
+  \let\qdissertation@orig@schapter\@schapter
+  \def\@schapter#1{%
+    \thispagestyle{plainchapter}%
+    \qdissertation@orig@schapter{#1}%
     \qdissertation@numberedchapterfalse
-    \chaptermark{##1}%
+    \chaptermark{#1}%
     \pagestyle{plain}%
-  }{}{}%
+  }%
 }
 
 % TOC/LOF/LOT use uppercase names (e.g. LIST OF FIGURES); set mark to title case so header small caps look correct.
@@ -1017,7 +1431,14 @@
 \newcommand{\qdissertation@author}{}
 \newcommand{\qdissertation@degree}{}
 \newcommand{\qdissertation@university}{Your University}
+% The date format without a language package: "11 December 2026". With
+% babel, \today (title pages included) follows the document language.
+\newcommand{\qdissertation@today}{\number\day\ \ifcase\month\or
+  January\or February\or March\or April\or May\or June\or
+  July\or August\or September\or October\or November\or December\fi
+  \ \number\year}
 \newcommand{\qdissertation@date}{\today}
+\let\today\qdissertation@today
 
 \renewcommand{\title}[1]{\gdef\qdissertation@title{#1}}
 \renewcommand{\author}[1]{\gdef\qdissertation@author{#1}}
@@ -1085,10 +1506,12 @@
   \vfill
   \begin{center}
     \ \vfill
-    Copyright\ \textcopyright\ \ifstrempty{\qdissertation@licenseyear}{\number\year}{\qdissertation@licenseyear}\ %
-    \ifstrempty{\qdissertation@copyrightholder}{\qdissertation@author}{\qdissertation@copyrightholder}\par
+    Copyright\ \textcopyright\ \ifdefempty{\qdissertation@licenseyear}{\number\year}{\qdissertation@licenseyear}\ %
+    \ifdefempty{\qdissertation@copyrightholder}{\qdissertation@author}{\qdissertation@copyrightholder}\par
     \vspace{1ex}
+    % REUSE-IgnoreStart
     This work is licensed under the \qdissertation@lic@name.\\{\ttfamily SPDX-License-Identifier: \qdissertation@licenseid}\\
+    % REUSE-IgnoreEnd
     Full text: \url{\qdissertation@lic@url}
   \end{center}
   \cleardoublepage
@@ -1104,7 +1527,7 @@
       {\LARGE \qdissertation@author\par}
       \vfill\vfill\vfill
       % Only show the degree sentence if a non-empty degree has been set
-      \ifstrempty{\qdissertation@degree}{}{%
+      \ifdefempty{\qdissertation@degree}{}{%
         {\Large A dissertation submitted for the degree of\par}
         {\Large\bfseries \qdissertation@degree\par}%
         \vspace{4ex}%
@@ -1114,7 +1537,11 @@
       \vspace{2ex}
       {\Large \qdissertation@date\par}
     \end{center}
-  \end{titlepage}
+  \end{titlepage}%
+  % One-sided, titlepage resets the page counter to 1 when it ends, so
+  % the next page would be i again. Front matter counts on from the
+  % title page (i); \mainmatter restarts at 1 in arabic.
+  \setcounter{page}{2}%
 }
 
 % Dedication: \dedication{...} inserts an unnumbered dedication chapter at that point.
@@ -1195,20 +1622,29 @@
   \cleardoublepage
   \qdissertation@checklof
   \ifqdissertation@haslof
+    % The contents entry comes before the list, so that it points at the
+    % list's first page; \cleardoublepage puts the anchor on that page.
+    \cleardoublepage\phantomsection
+    \addcontentsline{toc}{chapter}{\listfigurename}%
     \listoffigures
-    \addcontentsline{toc}{chapter}{List of Figures}%
     \cleardoublepage
   \fi
   \qdissertation@checklot
   \ifqdissertation@haslot
+    % The contents entry comes before the list, so that it points at the
+    % list's first page; \cleardoublepage puts the anchor on that page.
+    \cleardoublepage\phantomsection
+    \addcontentsline{toc}{chapter}{\listtablename}%
     \listoftables
-    \addcontentsline{toc}{chapter}{List of Tables}%
     \cleardoublepage
   \fi
   \qdissertation@checkloa
   \ifqdissertation@hasloa
+    % The contents entry comes before the list, so that it points at the
+    % list's first page; \cleardoublepage puts the anchor on that page.
+    \cleardoublepage\phantomsection
+    \addcontentsline{toc}{chapter}{\@ifundefined{listalgorithmname}{List of Algorithms}{\listalgorithmname}}%
     \listofalgorithms
-    \addcontentsline{toc}{chapter}{List of Algorithms}%
     \cleardoublepage
   \fi
   \ifqdissertation@hasacronyms
@@ -1231,9 +1667,12 @@
 % \bib{basename} sets bibliography style (harvard -> agsm, numeric -> plainnat),
 % optionally prints the License chapter (with full text if qdissertation-licenses.tex
 % defined it for this SPDX ID), then \bibliography{basename}.
+% DOIs from the bibliography style (plainnat prints \doi{...}) link to
+% doi.org; the .bbl only provides \doi when it is undefined.
+\providecommand{\doi}[1]{\href{https://doi.org/#1}{doi:\,\nolinkurl{#1}}}
 \newcommand{\bib}[1]{%
   \ifqdissertation@cite@harvard
-    \bibliographystyle{agsm}%
+    \bibliographystyle{plainnat}% author-year citations; same reference list (with DOIs) as numeric
   \else
     \bibliographystyle{plainnat}%
   \fi
@@ -1243,14 +1682,15 @@
     \qdissertation@numberedchapterfalse
     \chaptermark{License}%
     \addcontentsline{toc}{chapter}{License}%
+    % REUSE-IgnoreStart
     This work is licensed under the \qdissertation@lic@name.\\{\ttfamily SPDX-License-Identifier: \qdissertation@licenseid}\par
+    % REUSE-IgnoreEnd
     \vspace{1ex}
     \edef\qdissertation@lic@textcs{qdissertation@licensetext@\qdissertation@licenseid}%
     \expandafter\@ifundefined\expandafter{\qdissertation@lic@textcs}{%
       The full license text is available at: \url{\qdissertation@lic@url}\par
     }{%
-      \small
-      \@nameuse{\qdissertation@lic@textcs}%
+      {\small\@nameuse{\qdissertation@lic@textcs}\par}%
     }%
     \vspace{2\baselineskip}%
   \fi

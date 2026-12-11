@@ -8,7 +8,7 @@ Thank you for your interest in contributing. This document explains how to contr
 ## Where the project lives
 
 - **Canonical repository:** The main repository is on **GitLab** at [https://qyber.black/tools/tex-qdissertation](https://qyber.black/tools/tex-qdissertation). That is where the authoritative source is kept and where maintainers work.
-- **GitHub mirror:** The project is mirrored on **GitHub** at [https://github.com/qyber-black/tex-qdissertation](https://github.com/qyber-black/tex-qdissertation) for discoverability and so that people can contribute without a qyber.black account. Most contributors will use GitHub. The mirror runs **GitLab → GitHub**: when maintainers push to GitLab, GitHub’s `main` is updated automatically. GitHub pull requests are closed (not shown as “Merged”) because the merge is done in the GitLab repo; maintainers will comment with the GitLab commit link when they integrate your change.
+- **GitHub mirror:** The project is mirrored on **GitHub** at [https://github.com/qyber-black/tex-qdissertation](https://github.com/qyber-black/tex-qdissertation) for discoverability and so that people can contribute without a qyber.black account. Most contributors will use GitHub. The mirror runs **GitLab -> GitHub**: when maintainers push to GitLab, GitHub's `main` is updated automatically. GitHub pull requests are closed (not shown as "Merged") because the merge is done in the GitLab repo; maintainers will comment with the GitLab commit link when they integrate your change.
 
 You do **not** need an account on qyber.black to contribute. Use GitHub (or patches by email) as described below; maintainers will review and integrate accepted changes into the GitLab repo.
 
@@ -30,7 +30,7 @@ You do **not** need an account on qyber.black to contribute. Use GitHub (or patc
    git remote add upstream https://github.com/qyber-black/tex-qdissertation.git
    ```
 
-2. **Create a branch**, make your changes, **build and test** (see “Build and test” below).
+2. **Create a branch**, make your changes, **build and test** (see "Build and test" below).
 
 3. **Open a pull request** on **GitHub** against the **main** branch of [qyber-black/tex-qdissertation](https://github.com/qyber-black/tex-qdissertation). Describe what you changed and why. If there is an issue, link it. After review, a maintainer will integrate your changes into the GitLab repo and close the PR with a link to the merge commit.
 
@@ -40,9 +40,9 @@ Maintainers will review pull requests on GitHub and, when accepted, bring the ch
 
 If you prefer not to use GitHub:
 
-- Create your change on a branch, run `make` and `make check`, then create a patch:
+- Create your change on a branch, run `make`, `make check` and `make test`, then create a patch:
   `git format-patch -1 HEAD` (or the appropriate range).
-- Send the patch (or a link to a branch you host elsewhere) to the maintainers—e.g. by opening an issue on GitHub describing your change and attaching the patch, or by email if you have a maintainer contact.
+- Send the patch (or a link to a branch you host elsewhere) to the maintainers -- e.g. by opening an issue on GitHub describing your change and attaching the patch, or by email if you have a maintainer contact.
 
 Maintainers will consider the patch and, if accepted, apply it to the GitLab repo.
 
@@ -61,10 +61,10 @@ If you maintain the canonical repo on GitLab and need to integrate a pull reques
    git remote add github https://github.com/qyber-black/tex-qdissertation.git
    ```
 
-   (To integrate a specific PR you can instead add the contributor’s fork as a remote and fetch their branch.)
+   (To integrate a specific PR you can instead add the contributor's fork as a remote and fetch their branch.)
 
 2. **Fetch the PR**
-   Either fetch from the contributor’s fork:
+   Either fetch from the contributor's fork:
 
    ```bash
    git fetch https://github.com/CONTRIBUTOR/tex-qdissertation.git THEIR_BRANCH:pr-THEIR_BRANCH
@@ -90,10 +90,10 @@ If you maintain the canonical repo on GitLab and need to integrate a pull reques
    ```
 
 4. **Mirror**
-   The existing GitLab → GitHub mirror will update GitHub’s `main`; no action needed.
+   The existing GitLab -> GitHub mirror will update GitHub's `main`; no action needed.
 
 5. **Close the GitHub PR**
-   On GitHub, close the pull request (it will show as “Closed”, not “Merged”). Add a short comment, for example: “Merged into the canonical repo (GitLab): [link to commit on qyber.black].”
+   On GitHub, close the pull request (it will show as "Closed", not "Merged"). Add a short comment, for example: "Merged into the canonical repo (GitLab): [link to commit on qyber.black]."
 
 ---
 
@@ -104,6 +104,9 @@ If you maintain the canonical repo on GitLab and need to integrate a pull reques
 
 - **Quality checks:**
   `make check` runs REUSE lint. The project aims to be REUSE-compliant; fix any `reuse lint` issues before submitting.
+
+- **Tests:**
+  `make test` builds the templates with pdfLaTeX, LuaLaTeX and XeLaTeX, with a layout variant and obfuscated, and fails on any error, warning or bad box, or on different page counts between the engines (see the README). Run it before submitting a change to the class.
 
 - **Clean build (optional):**
   `make distclean && make` to ensure a full rebuild.

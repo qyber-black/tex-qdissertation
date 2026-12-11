@@ -1,0 +1,24 @@
+; SPDX-FileCopyrightText: 2026 Frank Langbein <frank@langbein.org>
+; SPDX-License-Identifier: LPPL-1.3c
+;
+; qtex-text: the TeX input ligatures for XeTeX, as fontspec's Ligatures=TeX
+; gives them, except that the ASCII " stays a straight quotation mark (as in
+; the T1 fonts pdfTeX uses) rather than becoming a closing curly quote.
+; Compile with: teckit_compile qtex-text.map -o qtex-text.tec
+
+LHSName	"qtex-text"
+RHSName	"UNICODE"
+
+pass(Unicode)
+
+U+002D U+002D			<>	U+2013	; -- en dash
+U+002D U+002D U+002D	<>	U+2014	; --- em dash
+U+0027			<>	U+2019	; ' right single quote
+U+0027 U+0027	<>	U+201D	; '' right double quote
+U+0060			<>	U+2018	; ` left single quote
+U+0060 U+0060	<>	U+201C	; `` left double quote
+U+0021 U+0060	<>	U+00A1	; !` inverted exclamation mark
+U+003F U+0060	<>	U+00BF	; ?` inverted question mark
+U+002C U+002C	<>	U+201E	; ,, double low quote
+U+003C U+003C	<>	U+00AB	; << left guillemet
+U+003E U+003E	<>	U+00BB	; >> right guillemet

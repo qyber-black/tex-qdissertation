@@ -23,6 +23,8 @@
 *.fls
 *.fdb_latexmk
 *.synctex.gz
+*.xdv
 /main.pdf
 /plan.pdf
 /fonts/
+/build/

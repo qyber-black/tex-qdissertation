@@ -16,9 +16,9 @@
 % Overview (qdissertation class)
 % -----------------------------------------------------------------------------
 % The class is a wrapper around the standard book class. Layout: A4, 12pt,
-% 3cm margins; single line spacing; ragged-right; main text 12pt, footnotes and
-% captions at least 11pt; preliminary pages in roman numerals, then Arabic
-% for main matter. Chapter style: top bar in header, ``Chapter N'' or
+% 2.5cm side and 2cm top and bottom margins; single line spacing;
+% ragged-right; main text 12pt, footnotes and captions at least 11pt;
+% preliminary pages in roman numerals, then Arabic for main matter. Chapter style: top bar in header, ``Chapter N'' or
 % ``Appendix A'' in header; number/letter and title on first line of chapter.
 %
 % -----------------------------------------------------------------------------
@@ -134,6 +134,7 @@
 % careful with obfuscation).
 % =============================================================================
 \documentclass[sans,oneside,numeric,raggedright,fullwidth]{qdissertation}
+\usepackage[latin,british]{babel} % British English hyphenation, dates, names; latin only for the lipsum placeholder text
 
 % -----------------------------------------------------------------------------
 % Optional: use a different acronyms file

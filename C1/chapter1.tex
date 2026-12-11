@@ -105,12 +105,13 @@ Figure~\ref{fig:demo} shows how to include a figure (graphicx, caption; optional
   \label{fig:sub}
 \end{figure}
 
-% Full-width figure: requires class option \texttt{fullwidth}. If you remove that option, comment out this block.
+% Full-width figure: extends into the margins with class option \texttt{fullwidth}; without it, it is an ordinary figure.
 \begin{fullwidthfigure}[t]
-  \fbox{\rule{0pt}{2.5cm}\rule{\linewidth}{0pt}}
-  \caption[Full-width figure]{Full-width figure example. Use \texttt{\string
-    \begin{fullwidthfigure}[t]}...\texttt{\string
-  \end{fullwidthfigure}} when the class option \texttt{fullwidth} is set.}\label{fig:fullwidth}
+  \fbox{\rule{0pt}{2.5cm}\rule{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{0pt}}
+  \caption[Full-width figure]{Full-width figure example. The
+    \texttt{fullwidthfigure} environment extends into both margins when the
+    class option \texttt{fullwidth} is set; without it, it is an ordinary
+    figure.}\label{fig:fullwidth}
 \end{fullwidthfigure}
 
 % Full-width block (not a float): extends into margin. Requires class option \texttt{fullwidth}; comment out if not set.
@@ -220,7 +221,7 @@ Algorithms (algorithm, algpseudocode) appear in the List of Algorithms (Algorith
         \item \textbf{Quote environments:} \verb|\begin{quotation}| \verb|...| \verb|\end{quotation}|, \verb|\begin{quote}| \verb|...| \verb|\end{quote}|, and \verb|\begin{verse}| \verb|...| \verb|\end{verse}| are restyled (smaller type, indents; verse centred) by the class.
         \item \textbf{Full-width content:} With class option \texttt{fullwidth}, use \verb|\begin{fullwidth}| \verb|...| \verb|\end{fullwidth}| for block content that extends into the margin, and \texttt{fullwidthfigure}/\texttt{fullwidthtable} for full-width floats (e.g.\@ Figure~\ref{fig:fullwidth}).
         \item \textbf{Epigraph:} \verb|\epigraph{quote}{source}| for chapter- or section-opening quotes (right-aligned, small type).
-      \item \textbf{Other:} glossaries (long-short acronyms), amsmath/mathtools, textcomp, pifont, siunitx, relsize, mhchem, enumitem, graphicx/caption, float/stfloats, subcaption, tabularray/longtable, algorithm/algpseudocode, verbatim, afterpage, lipsum, rotating. Prefer parenthetical asides in the main text; use footnotes only sparingly (see \texttt{main.tex}).
+      \item \textbf{Other:} glossaries (long-short acronyms), amsmath, mathtools, textcomp, pifont, siunitx, relsize, mhchem, enumitem, graphicx, caption, float, stfloats, subcaption, tabularray, longtable, algorithm, algpseudocode, verbatim, afterpage, lipsum, rotating. Prefer parenthetical asides in the main text; use footnotes only sparingly (see \texttt{main.tex}).
     \end{itemize}
 
     Conventions for citations, spaces (\verb|~|, \verb|\@|), dashes, and reviewer comments (\verb|%ID |) are in the comment block at the top of \texttt{main.tex}. Class options (parskip/parindent, fullwidth, italic) are documented there too.

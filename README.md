@@ -52,14 +52,14 @@ The Makefile uses **latexmk** to run the LaTeX engine, bibliography, and cross-r
 - **Build the dissertation and example plan:** `make` or `make all` (produces `main.pdf` and `plan.pdf`).
 - **Build only the dissertation:** `make main`.
 - **Build only the example initial plan:** `make plan` (produces `plan.pdf`).
-- **Remove build artifacts:** `make clean`. Use `make distclean` to also remove `main.pdf`.
+- **Remove build artifacts:** `make clean`. Use `make distclean` to also remove `main.pdf`, `plan.pdf` and `fonts/`.
 - **Word count:** `make wordcount` for per-file and total word count (caption words shown separately).
 
 **Choose the LaTeX engine** with the `ENGINE` variable (default: `lua` = lualatex):
 
-- `make` or `make ENGINE=lua` — LuaLaTeX
-- `make ENGINE=pdf` — pdfLaTeX
-- `make ENGINE=xe` — XeLaTeX
+- `make` or `make ENGINE=lua` -- LuaLaTeX
+- `make ENGINE=pdf` -- pdfLaTeX
+- `make ENGINE=xe` -- XeLaTeX
 
 ## Requirements
 
@@ -67,14 +67,27 @@ You need **latexmk**, **lualatex** (or pdflatex/xelatex if you switch engine), *
 
 ## Fonts and obfuscation
 
+- Every style and engine uses one set of families: Source Serif 4, Source Sans 3 and Inconsolata zi4 for roman, sans and typewriter; the style (**sans**, **serif**, **hacker**) chooses the body font. Mathematics takes its digits, operator names and alphabets from them (newtxmath letters under serif, newtxsf sans letters otherwise). Figures are proportional in text and tabular in tables, contents lists and formulas. Under LuaLaTeX and XeLaTeX the text uses the OpenType versions through `fontspec`, so a document looks the same whichever engine builds it.
+- Layout: A4, 2.5cm side margins, 2cm at top and bottom; the running head and page number sit in the top margin. Captions read "**Figure 1.1.** Text"; references use `plainnat` with either citation style, DOIs linked to doi.org.
+- XeLaTeX: keep `qtex-text.tec` (compiled from `qtex-text.map`) next to the class. With it, TeX ligatures (`--`, ``` `` ```, ...) work and an ASCII `"` stays a straight quotation mark, as under pdfLaTeX and LuaLaTeX; without it, `"` becomes a closing quote.
+- Language: the class loads none. The templates load `\usepackage[british]{babel}` (with `latin` for the lipsum placeholder text in `main.tex`); change or remove it there.
 - Class option **`obfuscate`** enables font obfuscation for any font (sans, serif, or hacker). Requires **LuaLaTeX**; with XeLaTeX or pdfLaTeX a warning is emitted and normal fonts are used.
 - Generate obfuscated fonts with the build script. Default **`make hacker-font`** produces `fonts/hacker-obfuscated.otf` and `fonts/obfuscate-perm.lua` (use optional **`SEED=n`** for a reproducible permutation).
-- To use obfuscation with **sans** or **serif**, run the script with the same **`--seed`** (e.g. same `SEED=` when using make), **`--font`** path to the base font (e.g. Source Sans Pro or Source Serif Pro), and **`--output-font sans-obfuscated.otf`** or **`serif-obfuscated.otf`**. Example: `python3 scripts/build-hacker-font.py --output-dir fonts --seed 42 --font /path/to/SourceSansPro-Regular.otf --output-font sans-obfuscated.otf`.
+- To use obfuscation with **sans** or **serif**, run the script with the same **`--seed`** (e.g. same `SEED=` when using make), **`--font`** path to the base font (e.g. Source Sans 3 or Source Serif 4), and **`--output-font sans-obfuscated.otf`** or **`serif-obfuscated.otf`**. Example: `python3 scripts/build-hacker-font.py --output-dir fonts --seed 42 --font /path/to/SourceSans3-Regular.otf --output-font sans-obfuscated.otf`.
 - For full obfuscation (including **\textbf**, **\textit**, and **\textsc** used in the class), generate all variants per family with the **same seed**: Regular, Bold, Italic, BoldItalic (e.g. `sans-obfuscated.otf`, `sans-obfuscated-Bold.otf`, `sans-obfuscated-Italic.otf`, `sans-obfuscated-BoldItalic.otf`). Optionally SmallCaps (used in newthought, headers, chapter titles) or Slanted if your font provides them. Expected files: `fonts/<base>.otf`, `fonts/<base>-Bold.otf`, `fonts/<base>-Italic.otf`, `fonts/<base>-BoldItalic.otf`, and `fonts/obfuscate-perm.lua` (shared).
+- The obfuscated fonts cover Latin-1, Latin Extended-A and -B, combining accents, general punctuation (dashes, curly quotes, daggers, ellipsis), currency and letterlike symbols and the f-ligatures; any other character is missing from them. Fonts built by an older `build-hacker-font.py` cover Latin-1 only and still work; rebuild them for the rest.
 
 ## Quality checks
 
 Run `make check` to run REUSE lint (license and copyright compliance; see [REUSE](https://reuse.software)). This project is REUSE-compliant. If the `reuse` tool is not installed, the target reports that.
+
+`make test` (`scripts/test.py`) builds the templates with pdfLaTeX, LuaLaTeX
+and XeLaTeX, again with a serif, two-sided, justified layout, and with LuaLaTeX
+obfuscated. It fails on any error, warning, overfull or underfull box, fallback
+font, repeated page label or differing page count between the engines, and on
+readable obfuscated text. `make test-quick` skips the variants; `make test-options`
+adds a pdfLaTeX build of each template for each class option on its own. The build is in
+`build/test`, which is ignored.
 
 ## Working with git (recommended over Overleaf)
 
@@ -91,7 +104,7 @@ If you are moving from Overleaf, copy your `.tex` and `.bib` files into this str
 
 ## Where to put the class
 
-The template expects `qdissertation.cls` in the same directory as `main.tex`. To use the class in other projects, either copy `qdissertation.cls` into that project or install it in your TEXMF tree.
+The template expects `qdissertation.cls` (and `qproposal.cls` for the plan) in the same directory as `main.tex`, with `qdissertation-licenses.tex` (the licence texts `\license` prints in full) and, for XeLaTeX, `qtex-text.tec`. To use the class in other projects, copy these files into that project or install them in your TEXMF tree.
 
 ## Contributing
 
