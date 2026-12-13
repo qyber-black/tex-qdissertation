@@ -940,40 +940,105 @@
 % Full-width content (when option fullwidth is set): fullwidth env and
 % fullwidthfigure/fullwidthtable floats (extend into margin via adjustwidth).
 % ------------------------------------------------------------------------------
+% The overhang each side. Settable by the document through
+% \setfullwidthoverhang; the page has 2.5cm side margins, so the default
+% 2cm leaves 5mm to the paper edge. The overhang in force is clamped where
+% it is used: full-width content keeps at least \qdissertation@fullwidth@edge to the
+% paper edge on every side margin (both pages of a two-sided layout), and a
+% larger request is reduced, with one warning.
 \newlength{\qdissertation@fullwidth@overhang}
-\setlength{\qdissertation@fullwidth@overhang}{2cm}% 5mm from the paper edge
+\setlength{\qdissertation@fullwidth@overhang}{2cm}
+\newcommand{\setfullwidthoverhang}[1]{%
+  \setlength{\qdissertation@fullwidth@overhang}{#1}%
+}
+\newlength{\qdissertation@fullwidth@edge}
+\setlength{\qdissertation@fullwidth@edge}{3mm}
+\newlength{\qdissertation@fullwidth@use}
+\newlength{\qdissertation@fullwidth@room}
+\newif\ifqdissertation@fullwidth@warned
+\newcommand{\qdissertation@fullwidth@limit}[1]{%
+  \setlength{\qdissertation@fullwidth@room}{\dimexpr #1-\qdissertation@fullwidth@edge\relax}%
+  \ifdim\qdissertation@fullwidth@room<\z@ \setlength{\qdissertation@fullwidth@room}{\z@}\fi
+  \ifdim\qdissertation@fullwidth@room<\qdissertation@fullwidth@use
+    \ifqdissertation@fullwidth@warned\else
+      \ClassWarningNoLine{qdissertation}{Full-width overhang \the\qdissertation@fullwidth@overhang\space
+        reduced to \the\qdissertation@fullwidth@room, to keep \the\qdissertation@fullwidth@edge\space
+        to the paper edge}%
+      \global\qdissertation@fullwidth@warnedtrue
+    \fi
+    \setlength{\qdissertation@fullwidth@use}{\qdissertation@fullwidth@room}%
+  \fi
+}
+\newcommand{\qdissertation@fullwidth@clamp}{%
+  \setlength{\qdissertation@fullwidth@use}{\qdissertation@fullwidth@overhang}%
+  \qdissertation@fullwidth@limit{\dimexpr 1in+\hoffset+\oddsidemargin\relax}%
+  \qdissertation@fullwidth@limit{\dimexpr\paperwidth-1in-\hoffset-\oddsidemargin-\textwidth\relax}%
+  \if@twoside
+    \qdissertation@fullwidth@limit{\dimexpr 1in+\hoffset+\evensidemargin\relax}%
+    \qdissertation@fullwidth@limit{\dimexpr\paperwidth-1in-\hoffset-\evensidemargin-\textwidth\relax}%
+  \fi
+}
 \ifqdissertation@fullwidth
+  \RequirePackage{varwidth}
+  % A full-width float's caption takes the width of its content, not of the
+  % widened float: the body is first set at its natural width with captions,
+  % labels, notes and counter steps switched off, and the caption width is
+  % that width, but never less than \textwidth, as in an ordinary float. The
+  % body is read as an argument, so it cannot contain verbatim material.
+  \newsavebox{\qdissertation@fullwidth@box}
+  \newlength{\qdissertation@fullwidth@capwidth}
+  \newcommand{\qdissertation@fullwidth@nocaption}[2][]{}
+  \newcommand{\qdissertation@fullwidth@measure}[1]{%
+    \begingroup
+      \renewcommand{\caption}{\@ifstar\qdissertation@fullwidth@nocaption\qdissertation@fullwidth@nocaption}%
+      \let\label\@gobble
+      \renewcommand{\footnote}[2][]{}%
+      \renewcommand{\footnotemark}[1][]{}%
+      \let\index\@gobble
+      \let\stepcounter\@gobble
+      \let\refstepcounter\@gobble
+      \let\addcontentsline\@gobblethree
+      \sbox{\qdissertation@fullwidth@box}{\begin{varwidth}{\linewidth}#1\end{varwidth}}%
+      \global\qdissertation@fullwidth@capwidth=\wd\qdissertation@fullwidth@box
+    \endgroup
+    \ifdim\qdissertation@fullwidth@capwidth<\textwidth
+      \setlength{\qdissertation@fullwidth@capwidth}{\textwidth}%
+    \fi
+  }
   \newenvironment{fullwidth}{%
-    \begin{adjustwidth}{-\qdissertation@fullwidth@overhang}{-\qdissertation@fullwidth@overhang}%
+    \qdissertation@fullwidth@clamp
+    \begin{adjustwidth}{-\qdissertation@fullwidth@use}{-\qdissertation@fullwidth@use}%
   }{%
     \end{adjustwidth}%
   }
-  \newenvironment{fullwidthfigure}[1][htbp]{%
+  \NewDocumentEnvironment{fullwidthfigure}{O{htbp} +b}{%
     \begin{figure}[#1]%
-    \begin{adjustwidth}{-\qdissertation@fullwidth@overhang}{-\qdissertation@fullwidth@overhang}%
+    \qdissertation@fullwidth@clamp
+    \begin{adjustwidth}{-\qdissertation@fullwidth@use}{-\qdissertation@fullwidth@use}%
     \centering
-  }{%
+    \qdissertation@fullwidth@measure{#2}%
+    \captionsetup{width=\qdissertation@fullwidth@capwidth}%
+    #2%
     \end{adjustwidth}%
     \end{figure}%
-  }
-  \newenvironment{fullwidthtable}[1][htbp]{%
+  }{}
+  \NewDocumentEnvironment{fullwidthtable}{O{htbp} +b}{%
     \begin{table}[#1]%
-    \begin{adjustwidth}{-\qdissertation@fullwidth@overhang}{-\qdissertation@fullwidth@overhang}%
+    \qdissertation@fullwidth@clamp
+    \begin{adjustwidth}{-\qdissertation@fullwidth@use}{-\qdissertation@fullwidth@use}%
     \centering
-  }{%
+    \qdissertation@fullwidth@measure{#2}%
+    \captionsetup{width=\qdissertation@fullwidth@capwidth}%
+    #2%
     \end{adjustwidth}%
     \end{table}%
-  }
+  }{}
 \else
-  % Without the option -- or when changepage is unavailable, which disables
-  % it above -- these must still exist, or a document that uses them stops
-  % with "Environment fullwidthfigure undefined" rather than simply losing
-  % the overhang. Degrade to ordinary floats.
-  \newenvironment{fullwidth}{%
-    \begingroup
-  }{%
-    \endgroup
-  }
+  % Without the option -- or when changepage is unavailable, which
+  % disables it above -- these must still exist, or a document that uses
+  % them stops with "Environment fullwidthtable undefined" rather than
+  % simply losing the overhang. Degrade to ordinary floats.
+  \newenvironment{fullwidth}{\begingroup}{\endgroup}
   \newenvironment{fullwidthfigure}[1][htbp]{%
     \begin{figure}[#1]%
     \centering
